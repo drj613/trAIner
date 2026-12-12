@@ -2,8 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   familyKeyForIdentity,
+  previousSessionForVersion,
   projectExerciseHistory,
   rowsForIdentity,
+  rowsForVersion,
   versionKeyForIdentity,
 } from "./historyProjection";
 import {
@@ -36,6 +38,39 @@ test("keeps two same-family entries from one log", () => {
   expect(rows.map((r) => r.performedName)).toEqual(
     expect.arrayContaining(["Low Bar Back Squat", "High Bar Back Squat"]),
   );
+});
+
+test("last time uses the exercise tapped, skips notes and the current session, and preserves logged units", () => {
+  const [previous] = logsWithDuplicateHighBarEntries;
+  const logs: WorkoutLogDocument[] = [
+    {
+      ...previous, id: "current", performedAt: "2026-05-20T14:00:00Z",
+      completedAt: undefined,
+    },
+    {
+      ...previous, id: "newer", performedAt: "2026-05-16T14:00:00Z",
+      entries: [
+        { ...previous.entries[0], sets: [], notes: "Rested" },
+        logWithHighAndLowBar.entries[1],
+      ],
+    },
+    {
+      ...previous,
+      entries: [
+        previous.entries[0],
+        { ...previous.entries[1], sets: [
+          { setNumber: 1, weight: 92.5, unit: "kg", reps: 6 },
+          { setNumber: 2, reps: 12 },
+        ] },
+      ],
+    },
+    logWithHighAndLowBar,
+  ];
+  const rows = rowsForVersion(projectExerciseHistory(logs, context), squatIdentity);
+  expect(previousSessionForVersion(rows, logs, "current")).toEqual({
+    date: "2026-05-11",
+    sets: ["240 lb × 3", "92.5 kg × 6", "BW × 12"],
+  });
 });
 
 test("counts distinct logs and keeps concrete metrics separate", () => {

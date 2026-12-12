@@ -463,6 +463,19 @@ describe("WorkoutDayClient progression display", () => {
 });
 
 describe("WorkoutDayClient history button after exercise change", () => {
+  it("opens from the exercise name and lets a failed read retry without leaving the workout", async () => {
+    listMock.mockRejectedValueOnce(new Error("temporarily unavailable"));
+    const user = userEvent.setup();
+    renderOnDay("day-1");
+    const trigger = await screen.findByRole("button", { name: "History for Bench Press" });
+    await user.click(screen.getByText("Bench Press"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load past sessions");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No history yet for this exercise.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close history" }));
+    expect(trigger).toHaveFocus();
+  });
+
   it("history dialog shows entries matching the slot's current canonical id", async () => {
     // Two logs: one under the old slot id, one under a different slot but same canonical id.
     // History reads all logs (logRepo.list) so an exercise's sessions follow it across routines.

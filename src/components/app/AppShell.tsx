@@ -7,6 +7,8 @@ import {
   Menu, Settings, UserRound, WandSparkles, X,
 } from "lucide-react";
 import { useFocusTrap } from "@/lib/workout/useFocusTrap";
+import { useIsIrisMobile } from "./ThemeProvider";
+import { useLocalData } from "./LocalDataProvider";
 
 const navGroups = [
   {
@@ -48,13 +50,51 @@ function Brand() {
   );
 }
 
-function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+const mobileTabs = [
+  { href: "/today", label: "Today", icon: CalendarDays },
+  { href: "/programs", label: "Routines", icon: Dumbbell },
+  { href: "/prompts", label: "Studio", icon: WandSparkles },
+  { href: "/history", label: "History", icon: History },
+];
+
+function ProfileShortcut() {
+  const { profile } = useLocalData();
+  const initials = profile?.name?.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join("").toUpperCase();
+  return (
+    <Link className="iris-profile" to="/profile" aria-label="Profile">
+      <span>{initials || <UserRound size={18} aria-hidden />}</span>
+    </Link>
+  );
+}
+
+function MobileTabs({ pathname, open, onOpen }: { pathname: string; open: boolean; onOpen: () => void }) {
+  const current = /^\/programs\/[^/]+\/days\//.test(pathname) ? "/today"
+    : mobileTabs.find(tab => pathname === tab.href || pathname.startsWith(tab.href + "/"))?.href;
+  return (
+    <nav className="iris-tabs" aria-label="Main navigation">
+      {mobileTabs.map(({ href, label, icon: Icon }) => (
+        <Link key={href} to={href} aria-current={current === href ? "page" : undefined}
+          aria-label={href === "/prompts" ? "Prompt Studio" : label}>
+          <span><Icon size={21} aria-hidden /></span>
+          {label}
+        </Link>
+      ))}
+      <button type="button" aria-expanded={open} aria-controls={open ? "navigation-menu" : undefined}
+        data-active={!current || open} onClick={onOpen}>
+        <span><Menu size={21} aria-hidden /></span>
+        More
+      </button>
+    </nav>
+  );
+}
+
+function NavLinks({ pathname, onNavigate, moreOnly = false }: { pathname: string; onNavigate?: () => void; moreOnly?: boolean }) {
   return (
     <nav aria-label="Main navigation">
       {navGroups.map(({ title, items }) => (
         <div key={title} className="app-nav-group">
           <p className="app-nav-scope">{title}</p>
-          {items.map(({ href, label, icon: Icon }) => (
+          {items.filter(item => !moreOnly || !mobileTabs.some(tab => tab.href === item.href)).map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               to={href}
@@ -73,6 +113,7 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
 }
 
 function NavDrawer({ open, onClose, pathname }: { open: boolean; onClose: () => void; pathname: string }) {
+  const irisMobile = useIsIrisMobile();
   const focusRef = useFocusTrap(open);
   useEffect(() => {
     if (!open) return;
@@ -93,10 +134,10 @@ function NavDrawer({ open, onClose, pathname }: { open: boolean; onClose: () => 
       <div className="app-drawer-backdrop" onClick={onClose} aria-hidden />
       <section ref={focusRef} className="app-drawer" role="dialog" aria-modal="true" aria-label="Navigation menu" id="navigation-menu">
         <div className="app-drawer-heading">
-          <Brand />
+          {irisMobile ? <h2>More</h2> : <Brand />}
           <button type="button" className="btn ghost app-icon-button" onClick={onClose} aria-label="Close menu"><X size={20} aria-hidden /></button>
         </div>
-        <NavLinks pathname={pathname} onNavigate={onClose} />
+        <NavLinks pathname={pathname} onNavigate={onClose} moreOnly={irisMobile} />
       </section>
     </div>
   );
@@ -106,6 +147,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   const { pathname } = useLocation();
   const navigationType = useNavigationType();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const irisMobile = useIsIrisMobile();
 
   useEffect(() => {
     if (navigationType === "PUSH") window.scrollTo(0, 0);
@@ -115,8 +157,10 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="app-toolbar">
-        <button type="button" className="btn ghost app-icon-button" onClick={() => setDrawerOpen(true)} aria-label="Open menu" aria-expanded={drawerOpen} aria-controls="navigation-menu"><Menu size={21} aria-hidden /></button>
+        {!irisMobile && <button type="button" className="btn ghost app-icon-button" onClick={() => setDrawerOpen(true)} aria-label="Open menu" aria-expanded={drawerOpen} aria-controls="navigation-menu"><Menu size={21} aria-hidden /></button>}
         <Brand />
+        <div id="iris-toolbar-actions" />
+        {irisMobile && <ProfileShortcut />}
       </header>
       <div className="app-frame">
         <aside className="app-sidebar" aria-hidden={drawerOpen || undefined}>
@@ -129,6 +173,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         </aside>
         <main className="app-main" id="main-content" tabIndex={-1}>{children}</main>
       </div>
+      {irisMobile && <MobileTabs pathname={pathname} open={drawerOpen} onOpen={() => setDrawerOpen(true)} />}
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} pathname={pathname} />
     </div>
   );

@@ -1,17 +1,73 @@
 "use client";
 
-import { useLayoutEffect } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 const THEME_KEY = "trainer-theme";
-const DEFAULT_THEME = "linen";
+const IRIS_MODE_KEY = "trainer-iris-mode";
 const DENSITY_KEY = "trainer-density";
 const MONO_KEY = "trainer-mono";
 
+export const THEMES = ["iris", "editor", "terminal", "logbook", "linen", "paper", "midnight"] as const;
+export const IRIS_MODES = ["device", "light", "dark"] as const;
+type Theme = typeof THEMES[number];
+type IrisMode = typeof IRIS_MODES[number];
+
+type Appearance = {
+  theme: Theme;
+  irisMode: IrisMode;
+  isIrisMobile: boolean;
+  setTheme: (theme: Theme) => void;
+  setIrisMode: (mode: IrisMode) => void;
+};
+
+const AppearanceContext = createContext<Appearance | null>(null);
+
+export function useAppearance() {
+  const appearance = useContext(AppearanceContext);
+  if (!appearance) throw new Error("Appearance controls require ThemeProvider");
+  return appearance;
+}
+
+export function useIsIrisMobile() {
+  return useContext(AppearanceContext)?.isIrisMobile ?? false;
+}
+
+function useMedia(query: string) {
+  const media = useMemo(() => window.matchMedia?.(query), [query]);
+  return useSyncExternalStore(
+    (notify) => {
+      media?.addEventListener("change", notify);
+      return () => media?.removeEventListener("change", notify);
+    },
+    () => media?.matches ?? false,
+  );
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [theme, selectTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    return THEMES.find(t => t === saved) ?? "linen";
+  });
+  const [irisMode, selectMode] = useState<IrisMode>(() => {
+    const saved = localStorage.getItem(IRIS_MODE_KEY);
+    return IRIS_MODES.find(m => m === saved) ?? "device";
+  });
+  const phone = useMedia("(max-width: 767px)");
+  const prefersDark = useMedia("(prefers-color-scheme: dark)");
+  const dark = irisMode === "device" ? prefersDark : irisMode === "dark";
+
   useLayoutEffect(() => {
-    const saved = localStorage.getItem(THEME_KEY) ?? DEFAULT_THEME;
     const html = document.documentElement;
-    html.setAttribute("data-theme", saved);
+    html.dataset.theme = theme;
+    if (theme === "iris") html.dataset.irisMode = dark ? "dark" : "light";
+    else delete html.dataset.irisMode;
+
+    const chrome = document.querySelector('meta[name="theme-color"]');
+    chrome?.setAttribute("content", theme === "iris" ? (dark ? "#393354" : "#d5d9f4") : "#2f6fdf");
+  }, [theme, dark]);
+
+  useLayoutEffect(() => {
+    const html = document.documentElement;
     html.setAttribute("data-density", localStorage.getItem(DENSITY_KEY) ?? "default");
     html.setAttribute("data-mono", localStorage.getItem(MONO_KEY) ?? "jetbrains");
     html.setAttribute("data-units", "lb");
@@ -21,13 +77,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     html.setAttribute("data-save-mode", "discrete");
   }, []);
 
-  return <>{children}</>;
-}
+  function setTheme(next: Theme) {
+    localStorage.setItem(THEME_KEY, next);
+    selectTheme(next);
+  }
 
-export function setTheme(theme: string) {
-  if (typeof window === "undefined") return;
-  document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem(THEME_KEY, theme);
+  function setIrisMode(next: IrisMode) {
+    localStorage.setItem(IRIS_MODE_KEY, next);
+    selectMode(next);
+  }
+
+  return (
+    <AppearanceContext.Provider value={{ theme, irisMode, isIrisMobile: theme === "iris" && phone, setTheme, setIrisMode }}>
+      {children}
+    </AppearanceContext.Provider>
+  );
 }
 
 export function setDensity(density: "comfy" | "default" | "dense") {

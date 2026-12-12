@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { setDensity, setTheme, setMono } from "@/components/app/ThemeProvider";
+import { MonitorSmartphone, Moon, Sun } from "lucide-react";
+import { setDensity, setMono, useAppearance, THEMES, IRIS_MODES } from "@/components/app/ThemeProvider";
 import { exportBackup, restoreBackup, resetWorkspace } from "@/lib/backup/backup";
 import { backupRepo } from "@/lib/storage/backupRepo";
 import { loadWorkspaceStats, type WorkspaceStats } from "@/lib/workspace/stats";
@@ -13,7 +14,7 @@ import { useLocalData } from "@/components/app/LocalDataProvider";
 type Density = "comfy" | "default" | "dense";
 type Mono = "jetbrains" | "system";
 
-const THEMES = ["editor", "terminal", "logbook", "linen", "paper", "midnight"] as const;
+const MODE_ICONS = { device: MonitorSmartphone, light: Sun, dark: Moon };
 const DENSITIES: { value: Density; label: string }[] = [
   { value: "comfy", label: "Comfy" },
   { value: "default", label: "Default" },
@@ -73,7 +74,7 @@ function ActionRow({
 export function SettingsClient() {
   const { refresh: refreshLocalData } = useLocalData();
   const [stats, setStats] = useState<WorkspaceStats | null>(null);
-  const [theme, setThemeState] = useState(() => readAttr("data-theme", "trainer-theme", "linen"));
+  const { theme, irisMode, setTheme, setIrisMode } = useAppearance();
   const [density, setDensityState] = useState<Density>(
     () => readAttr("data-density", "trainer-density", "default") as Density
   );
@@ -141,7 +142,6 @@ export function SettingsClient() {
     }
   }
 
-  function handleTheme(t: string) { setTheme(t); setThemeState(t); }
   function handleDensity(d: Density) { setDensity(d); setDensityState(d); }
   function handleMono(m: Mono) { setMono(m); setMonoState(m); }
 
@@ -232,6 +232,31 @@ export function SettingsClient() {
   return (
     <div>
       <PageHeader title="Workspace" description="Back up your training and set up this device." />
+      <section className="workspace-appearance" aria-label="Appearance">
+        <h2>Appearance</h2>
+        <p id="theme-label">Theme</p>
+        <div className="theme-options" role="group" aria-labelledby="theme-label">
+          {THEMES.map((t) => (
+            <button key={t} type="button" aria-pressed={theme === t} onClick={() => setTheme(t)}>
+              <span className="theme-swatch" data-theme={t} aria-hidden />
+              {t === "iris" ? "Iris" : t}
+            </button>
+          ))}
+        </div>
+        {theme === "iris" && (
+          <div className="iris-modes" role="group" aria-label="Iris appearance">
+            {IRIS_MODES.map(mode => {
+              const Icon = MODE_ICONS[mode];
+              return (
+                <button key={mode} type="button" aria-pressed={irisMode === mode} onClick={() => setIrisMode(mode)}>
+                  <Icon size={16} aria-hidden />{mode}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* Stats panel */}
       <div style={{ background: "var(--bg-2)", border: "1px solid var(--line)", borderRadius: "var(--r, 6px)", padding: 12, marginBottom: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
@@ -293,22 +318,6 @@ export function SettingsClient() {
       </div>
 
       <InstallPrompt />
-
-      {/* Appearance: theme first so it stays above the fold; density and font follow the explainer */}
-      <p style={{ fontFamily: "var(--font-ui)", fontSize: 13, fontWeight: 600, color: "var(--fg-2)", margin: "0 0 8px" }}>
-        Appearance
-      </p>
-
-      <section style={{ marginBottom: 16 }}>
-        <p style={{ fontFamily: "var(--font-ui)", fontSize: 13, color: "var(--fg-2)", margin: "0 0 8px" }}>Theme</p>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {THEMES.map((t) => (
-            <button key={t} type="button" aria-pressed={theme === t} onClick={() => handleTheme(t)} style={{ padding: "4px 12px", minHeight: 32, borderRadius: 999, border: `1px solid ${theme === t ? "var(--accent)" : "var(--line)"}`, background: theme === t ? "var(--accent-soft)" : "transparent", color: theme === t ? "var(--accent)" : "var(--fg-2)", fontFamily: "var(--font-ui)", fontSize: 13, cursor: "pointer" }}>
-              {t}
-            </button>
-          ))}
-        </div>
-      </section>
 
       {/* Local-first blurb */}
       <div style={{ background: "var(--bg-2)", border: "1px solid var(--line)", borderRadius: "var(--r, 6px)", padding: 12, fontSize: 13, color: "var(--fg-2)", lineHeight: 1.55, marginBottom: 20 }}>

@@ -15,13 +15,17 @@ import { serialiseSets, hydrateFromLog, applyEntryNotes, entryIsFullyHydratable 
 import { localDateString, logLocalDate, sessionLogId, sortableStamp } from "@/lib/workout/localDate";
 import { resolveNextDay } from "@/lib/workout/dayResolver";
 import { useLocalData } from "@/components/app/LocalDataProvider";
+import { useIsIrisMobile } from "@/components/app/ThemeProvider";
+import { IrisSetEntry } from "./IrisSetEntry";
 import { SetCell, classifyCell } from "./SetCell";
 import type { ProgramDocument, ProgramDay, ProgramExercise, ProgramSection, WorkoutLogDocument } from "@/lib/programs/types";
 import { buildInitialCells, updateCell, addSet, type CellMap } from "@/lib/workout/cellMap";
 import { sectionKind } from "@/lib/workout/sectionKind";
 import {
+  previousSessionForVersion,
   projectExerciseHistory,
   rowsForIdentity,
+  rowsForVersion,
   versionKeyForIdentity,
 } from "@/lib/workout/historyProjection";
 import { useExerciseNormalization } from "@/components/app/ExerciseNormalizationProvider";
@@ -194,18 +198,18 @@ function ExerciseHeader({
       }}
     >
       <div className="wk-ex-head">
-        <span className="wk-ex-name">{toTitleCase(name)}</span>
+        <button
+          className="wk-ex-history"
+          onClick={onOpenHistory}
+          aria-label={`History for ${name}`}
+          aria-haspopup="dialog"
+          title="Past sessions of this exercise"
+          type="button"
+        >
+          <span className="wk-ex-name">{toTitleCase(name)}</span>
+          <span className="wk-history-label"><History size={16} aria-hidden />History</span>
+        </button>
         <div className="wk-ex-tools">
-          <button
-            className="btn ghost wk-tool"
-            onClick={onOpenHistory}
-            aria-label={`History for ${name}`}
-            title="Past sessions of this exercise"
-            type="button"
-          >
-            <History size={14} aria-hidden />
-            History
-          </button>
           <button
             ref={triggerRef}
             className="btn ghost wk-tool"
@@ -286,6 +290,7 @@ const ExerciseRow = memo(function ExerciseRow({
   onNoteChange: (v: string) => void;
   onToggleUnit: () => void;
 }) {
+  const isIrisMobile = useIsIrisMobile();
   const prescription = [
     exercise.sets ? `${exercise.sets}×` : "",
     exercise.reps ?? "",
@@ -325,6 +330,7 @@ const ExerciseRow = memo(function ExerciseRow({
               id={cellId(exercise.id, i)}
               value={val}
               prescribed={prescribedStr}
+              placeholder={isIrisMobile ? `Set ${i + 1}` : undefined}
               readOnly={readOnly}
               onChange={(v) => {
                 const reps = v.trim();
@@ -351,6 +357,9 @@ const ExerciseRow = memo(function ExerciseRow({
             <Plus size={14} aria-hidden />
             Add set
           </button>
+        )}
+        {isIrisMobile && !readOnly && (
+          <IrisSetEntry exercise={exercise} cells={cells} onCellChange={onCellChange} />
         )}
       </div>
       {/* Timer + note share one line — two rows per exercise was the single
@@ -691,21 +700,29 @@ function WorkoutBody({
     exerciseName: string;
     exerciseId: string;
   } | null>(null);
-  const [historyLogs, setHistoryLogs] = useState<WorkoutLogDocument[]>([]);
+  const [historyData, setHistoryData] = useState<
+    "loading" | "error" | { logs: WorkoutLogDocument[]; currentLogId: string | null }
+  >("loading");
   const [correctionTarget, setCorrectionTarget] = useState<CorrectionTarget | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<ProgramExercise | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
-  async function openHistoryFor(exerciseName: string, exerciseId: string) {
-    try {
-      const logs = await logRepo.list();
-      setHistoryLogs(logs);
-      setHistoryTarget({ exerciseName, exerciseId });
-    } catch (e) {
-      console.error("[history] failed to load exercise history", e);
-    }
+  function openHistoryFor(exerciseName: string, exerciseId: string) {
+    setHistoryData("loading");
+    setHistoryTarget({ exerciseName, exerciseId });
   }
+
+  useEffect(() => {
+    if (!historyTarget) return;
+    let cancelled = false;
+    logRepo.list().then((logs) => {
+      if (!cancelled) setHistoryData({ logs, currentLogId: logIdRef.current });
+    }).catch(() => {
+      if (!cancelled) setHistoryData("error");
+    });
+    return () => { cancelled = true; };
+  }, [historyTarget]);
 
   /**
    * The whole movement family's history for the slot the user tapped.
@@ -727,7 +744,7 @@ function WorkoutBody({
    * in one routine, and history follows the exercise across routines.
    */
   const historyView = useMemo(() => {
-    if (!historyTarget) return null;
+    if (!historyTarget || typeof historyData === "string") return null;
     let canonicalExerciseId: string | undefined;
     for (const section of day.sections) {
       for (const group of section.groups) {
@@ -745,13 +762,20 @@ function WorkoutBody({
       },
       identityContext,
     );
-    const projection = projectExerciseHistory(historyLogs, identityContext);
+    const { logs, currentLogId } = historyData;
+    const projection = projectExerciseHistory(logs, identityContext);
+    // Omit the active slot's autosave from the timeline. A resumed log can
+    // contain other slots that still belong in this movement's history.
+    const current = logs.find(log => log.id === currentLogId);
+    const rows = rowsForIdentity(projection, identity);
     return {
-      exerciseName: historyTarget.exerciseName,
-      rows: rowsForIdentity(projection, identity),
+      rows: current && !current.completedAt && !current.skippedAt
+        ? rows.filter(row => row.logId !== current.id || current.entries[row.entryIndex]?.exerciseId !== historyTarget.exerciseId)
+        : rows,
       activeVersionKey: versionKeyForIdentity(identity),
+      previousSession: previousSessionForVersion(rowsForVersion(projection, identity), logs, currentLogId),
     };
-  }, [historyTarget, historyLogs, day, identityContext]);
+  }, [historyTarget, historyData, day, identityContext]);
 
   // Resolve which session this visit shows and hydrate from it.
   //
@@ -1213,19 +1237,19 @@ function WorkoutBody({
         </p>
       )}
 
-      {historyView && (
+      {historyTarget && (
         <HistoryDrawer
-          exerciseName={historyView.exerciseName}
-          rows={historyView.rows}
-          activeVersionKey={historyView.activeVersionKey}
+          exerciseName={historyTarget.exerciseName}
+          rows={historyView?.rows ?? []}
+          activeVersionKey={historyView?.activeVersionKey}
+          previousSession={historyView?.previousSession}
+          status={typeof historyData === "string" ? historyData : "ready"}
+          onRetry={() => openHistoryFor(historyTarget.exerciseName, historyTarget.exerciseId)}
           onCorrect={setCorrectionTarget}
-          onClose={() => setHistoryTarget(null)}
-        />
-      )}
-      {correctionTarget && (
-        <ExerciseCorrectionSheet
-          target={correctionTarget}
-          onClose={() => setCorrectionTarget(null)}
+          correction={correctionTarget && (
+            <ExerciseCorrectionSheet target={correctionTarget} onClose={() => setCorrectionTarget(null)} />
+          )}
+          onClose={() => { setCorrectionTarget(null); setHistoryTarget(null); }}
         />
       )}
       {replaceTarget && (
@@ -1306,6 +1330,10 @@ export function WorkoutDayClient() {
     );
   }
 
+  const exerciseCount = day.sections.reduce(
+    (count, section) => count + section.groups.reduce((n, group) => n + group.exercises.length, 0), 0,
+  );
+
   return (
     <div className="wk" style={{ display: "flex", flexDirection: "column", gap: 0 }}>
       {/* Header */}
@@ -1354,9 +1382,8 @@ export function WorkoutDayClient() {
         </div>
         <div className="wk-head-sub">
           <p>
-            {day.sections.length} sections ·{" "}
-            {day.sections.reduce((n, s) => n + s.groups.reduce((m, g) => m + g.exercises.length, 0), 0)}{" "}
-            exercises
+            {day.sections.length} {day.sections.length === 1 ? "section" : "sections"} ·{" "}
+            {exerciseCount} {exerciseCount === 1 ? "exercise" : "exercises"}
           </p>
           <details className="disclosure wk-options">
             <summary>Session options</summary>

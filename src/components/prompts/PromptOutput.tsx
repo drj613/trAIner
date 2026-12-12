@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, Copy, Eye, FileText, X } from "lucide-react";
+import { ArrowRight, Check, ChevronUp, Copy, Eye, FileText, X } from "lucide-react";
 import { markPromptCopied } from "@/lib/workspace/onboarding";
+import { StudioSheet } from "./StudioSheet";
 
 type PromptOutputProps = {
+  mobileRequirements?: ReactElement;
   prompt: string;
   loading: boolean;
   coachCount: number;
@@ -13,7 +15,7 @@ type PromptOutputProps = {
   coachingOn: boolean;
 };
 
-export function PromptOutput({ prompt, loading, coachCount, fieldCount, hasBrief, hasConstraints, coachingOn }: PromptOutputProps) {
+export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, fieldCount, hasBrief, hasConstraints, coachingOn }: PromptOutputProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState(false);
@@ -54,8 +56,8 @@ export function PromptOutput({ prompt, loading, coachCount, fieldCount, hasBrief
     }
   }
 
-  return (
-    <section aria-label="Copy complete prompt" className="panel studio-panel studio-output">
+  const breakdown = (
+    <>
       <div className="studio-heading">
         <h2><FileText />Your prompt</h2>
         <span className="studio-count">{loading ? "Loading…" : `${count} chars`}</span>
@@ -65,7 +67,39 @@ export function PromptOutput({ prompt, loading, coachCount, fieldCount, hasBrief
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
         ))}
       </dl>
+    </>
+  );
+  const handoff = (
+    <div className="studio-handoff">
+      <h3>Using your prompt</h3>
+      <p>Paste it into your AI chat. Discuss your routine first, then say <code>GENERATE IT</code> to get the JSON.</p>
+      <Link to="/import">Go to Import <ArrowRight size={15} aria-hidden /></Link>
+    </div>
+  );
+
+  return (
+    <section aria-label="Copy complete prompt" className="panel studio-panel studio-output">
+      {!mobileRequirements && breakdown}
       <div className="studio-actions">
+        {mobileRequirements && (
+          <StudioSheet
+            label="Prompt details"
+            className="studio-meta"
+            trigger={
+              <>
+                <FileText size={14} aria-hidden />
+                {loading ? "Loading…" : `${count} chars`} · Routine JSON
+                <ChevronUp size={15} aria-hidden />
+              </>
+            }
+          >
+            <div className="studio-panel">
+              {breakdown}
+              {handoff}
+            </div>
+            {mobileRequirements}
+          </StudioSheet>
+        )}
         <button type="button" className="button secondary" disabled={loading} onClick={() => setPreview(true)}>
           <Eye size={16} aria-hidden />Preview
         </button>
@@ -81,11 +115,7 @@ export function PromptOutput({ prompt, loading, coachCount, fieldCount, hasBrief
           </div>
         )}
       </div>
-      <div className="studio-handoff">
-        <h3>Using your prompt</h3>
-        <p>Paste it into your AI chat. Discuss your routine first, then say <code>GENERATE IT</code> to get the JSON.</p>
-        <Link to="/import">Go to Import <ArrowRight size={15} aria-hidden /></Link>
-      </div>
+      {!mobileRequirements && handoff}
       {preview && (
         <dialog
           className="studio-preview"

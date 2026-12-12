@@ -75,6 +75,13 @@ describe("HistoryDrawer — family-wide Today history", () => {
     expect(screen.getByLabelText("Filter by version")).toHaveValue("");
   });
 
+  it("identifies related exercises when the exact lift has never been logged", () => {
+    renderDrawer({ activeVersionKey: "barbell-front-squat" });
+    expect(screen.getByText(/showing related exercises/i)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Previous session" })).toBeNull();
+    expect(screen.getAllByTestId("history-row")).toHaveLength(3);
+  });
+
   it("emphasizes the active version without hiding the others", () => {
     renderDrawer({ activeVersionKey: "barbell-high-bar-squat" });
     const active = screen
@@ -91,6 +98,22 @@ describe("HistoryDrawer — family-wide Today history", () => {
     const rows = screen.getAllByTestId("history-row");
     expect(rows).toHaveLength(1);
     expect(within(rows[0]).getByText("Low Bar Back Squat")).toBeInTheDocument();
+  });
+
+  it("keeps the previous weights separate from history filtered to another version", async () => {
+    const user = userEvent.setup();
+    renderDrawer({
+      activeVersionKey: "barbell-high-bar-squat",
+      previousSession: { date: "2026-04-20", sets: ["100 lb × 5", "45 kg × 6"] },
+    });
+    const previous = screen.getByRole("region", { name: "Previous session" });
+    expect(previous).toHaveTextContent("Last time · Apr 20 (Mon)");
+    expect(previous).toHaveTextContent("100 lb × 5");
+    expect(previous).toHaveTextContent("45 kg × 6");
+    await user.selectOptions(screen.getByLabelText("Filter by version"), "barbell-low-bar-squat");
+    expect(previous).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filter by version"), "");
+    expect(screen.getByRole("region", { name: "Previous session" })).toBeVisible();
   });
 
   // Item 2 of the Task 12 hand-off: `rows.length` counted ENTRIES and called

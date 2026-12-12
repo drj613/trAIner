@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
+import { X } from "lucide-react";
 import type { CorrectionTarget } from "@/components/catalog/ExerciseCorrectionSheet";
-import type { ExerciseHistoryRow } from "@/lib/workout/historyProjection";
+import type { ExerciseHistoryRow, PreviousSession } from "@/lib/workout/historyProjection";
 import { useFocusTrap } from "@/lib/workout/useFocusTrap";
-import { HistoryWorkoutList, countEntries, groupByWorkout, versionLabel } from "./HistoryRows";
+import { HistoryWorkoutList, countEntries, formatSessionDate, groupByWorkout, versionLabel } from "./HistoryRows";
+import "./exercise-history.css";
 
 type Props = {
   /** The family (or standalone exercise) this drawer is about. */
@@ -24,7 +26,11 @@ type Props = {
    * emphasizable too. For a resolved version the two are the same string.
    */
   activeVersionKey?: string;
+  previousSession?: PreviousSession;
+  status?: "loading" | "error" | "ready";
+  onRetry?: () => void;
   onClose: () => void;
+  correction?: React.ReactNode;
   /** Opens the shared correction sheet. Omitted where no sheet is hosted. */
   onCorrect?: (target: CorrectionTarget) => void;
 };
@@ -38,10 +44,19 @@ type Props = {
  */
 const WORKOUT_LIMIT = 8;
 
-export function HistoryDrawer({ exerciseName, rows, activeVersionKey, onClose, onCorrect }: Props) {
+export function HistoryDrawer({
+  exerciseName, rows, activeVersionKey, previousSession, status = "ready",
+  onRetry, onClose, onCorrect, correction,
+}: Props) {
   const trapRef = useFocusTrap(true);
   const filterId = useId();
   const [versionFilter, setVersionFilter] = useState("");
+
+  useEffect(() => {
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = overflow; };
+  }, []);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -72,81 +87,73 @@ export function HistoryDrawer({ exerciseName, rows, activeVersionKey, onClose, o
   const entryCount = countEntries(groups);
   const truncated = allGroups.length > groups.length;
 
+  const showPrevious = previousSession && (!activeFilter || activeFilter === activeVersionKey);
+  const onlyOtherVersions = activeVersionKey && !versions.some((v) => v.key === activeVersionKey);
+
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 50 }}>
-      <div
-        data-testid="history-drawer-backdrop"
-        onClick={onClose}
-        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.45)" }}
-      />
+    <div className="exercise-history">
+      <div className="exercise-history-scrim" data-testid="history-drawer-backdrop" onClick={onClose} />
       <div
         ref={trapRef as React.RefObject<HTMLDivElement>}
         role="dialog"
         aria-modal="true"
         aria-label={`History for ${exerciseName}`}
-        style={{
-          position: "absolute", bottom: 0, left: 0, right: 0,
-          maxHeight: "75vh", background: "var(--bg-1)",
-          borderRadius: "12px 12px 0 0", borderTop: "1px solid var(--line-2)",
-          display: "flex", flexDirection: "column",
-        }}
+        className="exercise-history-sheet"
       >
-        <div style={{ display: "flex", justifyContent: "center", padding: "10px 0 6px" }}>
-          <div style={{ width: 36, height: 3, borderRadius: 2, background: "var(--line-2)" }} />
-        </div>
-        <div style={{ padding: "0 16px 10px", borderBottom: "1px solid var(--line)" }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "var(--fg)" }}>
-            {exerciseName}
-          </h2>
-          <p style={{ margin: "2px 0 0", fontSize: 13, color: "var(--fg-3)", fontFamily: "var(--font-ui)" }}>
-            {/* Workouts and entries are different numbers: one workout can log
-                the same exercise twice, and calling four entries "4 sessions"
-                is a straight mislabel. */}
-            {groups.length} workout{groups.length === 1 ? "" : "s"}
-            {" · "}
-            {entryCount} {entryCount === 1 ? "entry" : "entries"}
-            {truncated ? ` · last ${WORKOUT_LIMIT}` : ""}
-          </p>
-          {versions.length > 1 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
-              <label
-                htmlFor={filterId}
-                className="tx-up"
-                style={{ fontSize: 13, color: "var(--fg-4)" }}
-              >
-                Filter by version
-              </label>
-              <select
-                id={filterId}
-                value={activeFilter}
-                onChange={(e) => setVersionFilter(e.target.value)}
-                style={{
-                  flex: 1, minWidth: 0, background: "var(--bg-2)", color: "var(--fg)",
-                  border: "1px solid var(--line)", borderRadius: 2, padding: "2px 4px",
-                  fontFamily: "inherit", fontSize: 13,
-                }}
-              >
-                {/* The family-wide view is the default and stays the default —
-                    the filter narrows it, it does not replace it. */}
-                <option value="">All versions</option>
-                {versions.map((version) => (
-                  <option key={version.key} value={version.key}>{version.label}</option>
-                ))}
-              </select>
+        <header className="exercise-history-header">
+          <div>
+            <h2>{exerciseName}</h2>
+            {status === "ready" && (
+              <p>
+                {groups.length} workout{groups.length === 1 ? "" : "s"}
+                {" · "}
+                {entryCount} {entryCount === 1 ? "entry" : "entries"}
+                {truncated ? ` · last ${WORKOUT_LIMIT}` : ""}
+              </p>
+            )}
+          </div>
+          <button type="button" aria-label="Close history" onClick={onClose} className="btn ghost app-icon-button">
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+        <div className="exercise-history-body">
+          {correction ? (
+            <div className="exercise-history-correction">{correction}</div>
+          ) : status === "loading" ? (
+            <p className="exercise-history-message" role="status">Loading past sessions…</p>
+          ) : status === "error" ? (
+            <div className="exercise-history-message" role="alert">
+              <p>Couldn’t load past sessions.</p>
+              <button type="button" className="btn" onClick={onRetry}>Try again</button>
             </div>
-          )}
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "2px 0 16px" }}>
-          {groups.length === 0 ? (
-            <div style={{ padding: 24, textAlign: "center", fontSize: 13, color: "var(--fg-3)" }}>
-              No history yet for this exercise.
-            </div>
+          ) : groups.length === 0 ? (
+            <p className="exercise-history-message">No history yet for this exercise.</p>
           ) : (
-            <HistoryWorkoutList
-              groups={groups}
-              activeVersionKey={activeVersionKey}
-              onCorrect={onCorrect}
-            />
+            <>
+              {showPrevious && (
+                <section className="exercise-history-last" aria-label="Previous session">
+                  <h3>Last time{previousSession.date && ` · ${formatSessionDate(previousSession.date)}`}</h3>
+                  <div>
+                    {previousSession.sets.map((label, index) => <span key={index}>{label}</span>)}
+                  </div>
+                </section>
+              )}
+              {onlyOtherVersions && (
+                <p className="exercise-history-related">No history for this version yet. Showing related exercises.</p>
+              )}
+              {versions.length > 1 && (
+                <div className="exercise-history-filter">
+                  <label htmlFor={filterId}>Filter by version</label>
+                  <select id={filterId} value={activeFilter} onChange={(e) => setVersionFilter(e.target.value)}>
+                    <option value="">All versions</option>
+                    {versions.map((version) => (
+                      <option key={version.key} value={version.key}>{version.label}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <HistoryWorkoutList groups={groups} activeVersionKey={activeVersionKey} onCorrect={onCorrect} />
+            </>
           )}
         </div>
       </div>

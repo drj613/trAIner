@@ -167,6 +167,39 @@ export function rowsForVersion(
   return projection.rowsByVersionKey.get(versionKeyForIdentity(identity)) ?? [];
 }
 
+export type PreviousSession = { date: string; sets: string[] };
+
+/** The last workout with sets of this exact version, including repeated slots. */
+export function previousSessionForVersion(
+  newestFirst: readonly ExerciseHistoryRow[],
+  logs: readonly WorkoutLogDocument[],
+  currentLogId: string | null,
+): PreviousSession | undefined {
+  const byId = new Map(logs.map((log) => [log.id, log]));
+  const sets: string[] = [];
+  let previous: ExerciseHistoryRow | undefined;
+  for (const row of newestFirst) {
+    if (previous && row.logId !== previous.logId) break;
+    if (currentLogId !== null && row.logId === currentLogId) continue;
+    const log = byId.get(row.logId);
+    if (!log || log.skippedAt) continue;
+    const entry = log.entries[row.entryIndex];
+    if (!entry) continue;
+    for (const set of readableSets(entry)) {
+      // The full history retains free text, misses and skipped sets. Highlight
+      // actual logged loads here, never the prescription or converted tonnage.
+      if (typeof set.rawCell === "string" && set.rawCell.trim()) continue;
+      const weight = typeof set.weight === "number" && Number.isFinite(set.weight);
+      const reps = setReps(set);
+      if (!weight && (set.weight != null || !reps)) continue;
+      const load = weight ? `${set.weight} ${set.unit === "kg" ? "kg" : "lb"}` : "BW";
+      sets.push(reps ? `${load} × ${reps}` : load);
+      previous = row;
+    }
+  }
+  return previous ? { date: previous.performedDate, sets } : undefined;
+}
+
 type ProjectedEntry = {
   row: ExerciseHistoryRow;
   entry: WorkoutLogEntry;

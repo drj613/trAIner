@@ -147,3 +147,35 @@ test.describe("Exercise history", () => {
     await expect(sharedPage.getByRole("dialog")).not.toBeVisible({ timeout: 2000 });
   });
 });
+
+test.describe("Mid-workout history on a phone", () => {
+  test.use({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
+
+  test("tapping the lift shows previous loads and preserves the set being logged", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("trainer-theme", "iris"));
+    await page.clock.setFixedTime(new Date("2026-06-08T15:00:00-04:00"));
+    await seedDemoIfNeeded(page);
+    const cells = page.locator('input[id^="cell-"]');
+    await cells.nth(0).fill("185lb x5");
+    await cells.nth(1).fill("82.5kg x6");
+    await cells.nth(1).blur();
+    await finishWorkout(page);
+
+    await page.clock.setFixedTime(new Date("2026-06-15T15:00:00-04:00"));
+    await page.reload();
+    await page.getByRole("button", { name: "Start new session" }).tap();
+    await cells.first().fill("190x4");
+    await cells.first().blur();
+    await expect(page.getByRole("status").filter({ hasText: /saved/i })).toBeVisible();
+
+    await page.locator(".wk-ex-name").first().tap();
+    const dialog = page.getByRole("dialog", { name: /history for/i });
+    const last = dialog.getByRole("region", { name: "Previous session" });
+    await expect(last.getByText("185 lb × 5")).toBeInViewport();
+    await expect(last.getByText("82.5 kg × 6")).toBeInViewport();
+    await expect(dialog.getByTestId("history-workout")).toHaveCount(1);
+    await expect(dialog).not.toContainText("190");
+    await dialog.getByRole("button", { name: "Close history" }).tap();
+    await expect(cells.first()).toHaveValue("190x4");
+  });
+});

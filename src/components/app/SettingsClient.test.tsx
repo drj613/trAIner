@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { ThemeProvider } from "./ThemeProvider";
 import { SettingsClient } from "./SettingsClient";
 import { LocalDataProvider } from "./LocalDataProvider";
 import { exportBackup, restoreBackup, resetWorkspace } from "@/lib/backup/backup";
@@ -29,16 +30,20 @@ jest.mock("@/lib/workspace/stats", () => ({
   }),
 }));
 
-jest.mock("@/components/app/ThemeProvider", () => ({
-  setTheme: jest.fn(),
-  setDensity: jest.fn(),
-  setMono: jest.fn(),
-}));
-
 jest.mock("@/lib/storage/persistence", () => ({
   getPersistenceState: jest.fn().mockResolvedValue("persisted"),
   requestPersistence: jest.fn().mockResolvedValue("persisted"),
 }));
+
+function renderSettings() {
+  return render(
+    <MemoryRouter>
+      <ThemeProvider>
+        <LocalDataProvider><SettingsClient /></LocalDataProvider>
+      </ThemeProvider>
+    </MemoryRouter>
+  );
+}
 
 describe("SettingsClient — reset workspace", () => {
   let originalLocation: typeof window.location;
@@ -52,13 +57,13 @@ describe("SettingsClient — reset workspace", () => {
   });
 
   it("shows the reset button but not the confirmation panel by default", () => {
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(screen.getByRole("button", { name: /reset workspace/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /yes, wipe everything/i })).not.toBeInTheDocument();
   });
 
   it("reveals confirmation panel on first click without wiping", () => {
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     fireEvent.click(screen.getByRole("button", { name: /reset workspace/i }));
     expect(screen.getByRole("button", { name: /yes, wipe everything/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
@@ -66,7 +71,7 @@ describe("SettingsClient — reset workspace", () => {
   });
 
   it("collapses the panel when Cancel is clicked", () => {
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     fireEvent.click(screen.getByRole("button", { name: /reset workspace/i }));
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(screen.queryByRole("button", { name: /yes, wipe everything/i })).not.toBeInTheDocument();
@@ -76,7 +81,7 @@ describe("SettingsClient — reset workspace", () => {
     const reloadMock = jest.fn();
     Object.defineProperty(window, "location", { value: { reload: reloadMock }, writable: true });
 
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     fireEvent.click(screen.getByRole("button", { name: /reset workspace/i }));
     fireEvent.click(screen.getByRole("button", { name: /yes, wipe everything/i }));
 
@@ -99,7 +104,7 @@ describe("SettingsClient — reset workspace", () => {
       return new Promise<void>(() => {}); // stays pending for this test
     });
 
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     fireEvent.click(screen.getByRole("button", { name: /reset workspace/i }));
     const confirmButton = screen.getByRole("button", { name: /yes, wipe everything/i });
     fireEvent.click(confirmButton);
@@ -127,7 +132,7 @@ describe("SettingsClient — reset workspace", () => {
       return new Promise<void>(() => {}); // stays pending for this test
     });
 
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     fireEvent.click(screen.getByRole("button", { name: /reset workspace/i }));
     const cancelButton = screen.getByRole("button", { name: /cancel/i });
     fireEvent.click(screen.getByRole("button", { name: /yes, wipe everything/i }));
@@ -146,20 +151,20 @@ describe("SettingsClient — reset workspace", () => {
 
 describe("SettingsClient — storage persistence", () => {
   it("shows storage protection state", async () => {
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(await screen.findByText(/^protected$/)).toBeInTheDocument();
   });
 
   it("shows backup recommendation with a Request protection button when denied", async () => {
     (getPersistenceState as jest.Mock).mockResolvedValueOnce("denied");
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(await screen.findByText(/^backup recommended$/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /request protection/i })).toBeInTheDocument();
   });
 
   it("shows backup requirement with no button when unsupported", async () => {
     (getPersistenceState as jest.Mock).mockResolvedValueOnce("unsupported");
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(await screen.findByText(/^backup required$/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /request protection/i })).not.toBeInTheDocument();
   });
@@ -167,14 +172,14 @@ describe("SettingsClient — storage persistence", () => {
 
 describe("SettingsClient — snapshot labeling and deletion", () => {
   it("labels snapshots as undo points, not backups", async () => {
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(await screen.findByText(/undo point/i)).toBeInTheDocument();
     expect(screen.getByText(/not a backup/i)).toBeInTheDocument();
   });
 
   it("a single click arms the delete button but does not delete", async () => {
     (backupRepo.listIds as jest.Mock).mockResolvedValue(["2026-08-01T00:00:00.000Z"]);
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(await screen.findByText("2026-08-01 00:00")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /^delete snapshot/i }));
@@ -189,7 +194,7 @@ describe("SettingsClient — snapshot labeling and deletion", () => {
     (backupRepo.listIds as jest.Mock)
       .mockResolvedValueOnce(["2026-08-01T00:00:00.000Z"])
       .mockResolvedValue([]);
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(await screen.findByText("2026-08-01 00:00")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /^delete snapshot/i }));
@@ -208,7 +213,7 @@ describe("SettingsClient — snapshot labeling and deletion", () => {
       "2026-08-01T00:00:00.000Z",
       "2026-08-02T00:00:00.000Z",
     ]);
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     expect(await screen.findByRole("button", { name: "delete snapshot 2026-08-01T00:00:00.000Z" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "delete snapshot 2026-08-02T00:00:00.000Z" })).toBeInTheDocument();
   });
@@ -219,7 +224,7 @@ describe("SettingsClient — snapshot labeling and deletion", () => {
       new Promise((resolve) => { resolveExport = resolve; }),
     );
 
-    render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    renderSettings();
     const button = await screen.findByRole("button", { name: /snapshot \(undo point\)/i });
     await userEvent.click(button);
 
@@ -249,7 +254,7 @@ describe("import flow", () => {
   afterEach(() => jest.restoreAllMocks());
 
   async function importFile() {
-    const { container } = render(<MemoryRouter><LocalDataProvider><SettingsClient /></LocalDataProvider></MemoryRouter>);
+    const { container } = renderSettings();
     const input = container.querySelector('input[type="file"]')!;
     const payload = JSON.stringify({ version: 1, programs: [], logs: [], aliases: [] });
     const file = new File([payload], "b.json", { type: "application/json" });

@@ -21,13 +21,14 @@ type Props = {
   id?: string;
   value: string;
   prescribed?: string;
+  placeholder?: string;
   onChange: (v: string) => void;
   onNext?: () => void;
   autoFocus?: boolean;
   readOnly?: boolean;
 };
 
-export function SetCell({ id, value, prescribed = "", onChange, onNext, autoFocus, readOnly }: Props) {
+export function SetCell({ id, value, prescribed = "", placeholder, onChange, onNext, autoFocus, readOnly }: Props) {
   const ref = useRef<HTMLInputElement>(null);
   const isReverting = useRef(false);
   const { draft: v, editing, setDraft: setV, startEditing, commit, revert } = useEditableValue(value, onChange);
@@ -57,7 +58,7 @@ export function SetCell({ id, value, prescribed = "", onChange, onNext, autoFocu
       id={id}
       className={cls}
       value={v}
-      placeholder={prescribed || "—"}
+      placeholder={placeholder ?? (prescribed || "—")}
       onChange={(e) => setV(e.target.value)}
       onFocus={startEditing}
       onBlur={() => {
@@ -73,7 +74,7 @@ export function SetCell({ id, value, prescribed = "", onChange, onNext, autoFocu
       spellCheck={false}
       // Grows with the value so a long entry like "225x10 +PR" is not clipped.
       style={{ width: `max(72px, calc(${Math.max(v.length, 4)}ch + 22px))` }}
-      aria-label={`Set value${prescribed ? ` (${prescribed})` : ""}`}
+      aria-label={`${placeholder ?? "Set value"}${prescribed ? ` (${prescribed})` : ""}`}
     />
   );
 }

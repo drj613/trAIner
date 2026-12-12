@@ -6,8 +6,9 @@ import { usePromptDraft } from "./PromptDraft";
 import { PersonaInstructions } from "./PersonaInstructions";
 import { PromptDetails } from "./PromptDetails";
 
-export function CoachPicker({ selected }: { selected: CoachPersona[] }) {
+export function CoachPicker({ selected, compact = false }: { selected: CoachPersona[]; compact?: boolean }) {
   const { draft: { selectedIds, editedBlocks }, update } = usePromptDraft();
+  const [reviewing, setReviewing] = useState(false);
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   const coaches = DEFAULT_PERSONAS.filter(({ name, description, style, tags }) =>
@@ -15,6 +16,7 @@ export function CoachPicker({ selected }: { selected: CoachPersona[] }) {
   );
 
   function toggle(id: string) {
+    if (selected.length === 1 && selected[0].id === id) setReviewing(false);
     update({
       selectedIds: selectedIds.includes(id)
         ? selectedIds.filter((selectedId) => selectedId !== id)
@@ -28,8 +30,16 @@ export function CoachPicker({ selected }: { selected: CoachPersona[] }) {
         <h2 id="coaches-title"><UsersRound />Coaches</h2>
         <span>{selected.length} selected</span>
       </div>
-      <details className="coach-picker">
-        <summary className="studio-summary">
+      {compact && (
+        <div className="studio-coach-modes" role="group" aria-label="Coach options">
+          <button type="button" aria-pressed={!reviewing} onClick={() => setReviewing(false)}>Choose coaches</button>
+          <button type="button" aria-pressed={reviewing} onClick={() => setReviewing(true)} disabled={!selected.length}>
+            Instructions
+          </button>
+        </div>
+      )}
+      <details className="coach-picker" open={compact || undefined} hidden={compact && reviewing}>
+        <summary className="studio-summary" hidden={compact}>
           <span>Choose coaches</span><ChevronDown />
         </summary>
         <div className="coach-search">
@@ -68,7 +78,7 @@ export function CoachPicker({ selected }: { selected: CoachPersona[] }) {
       </details>
 
       {selected.length ? (
-        <section aria-labelledby="selected-coaches">
+        <section aria-labelledby="selected-coaches" hidden={compact && !reviewing}>
           <h3 id="selected-coaches" className="sr-only">Selected coach instructions</h3>
           {selected.map((coach) => {
             const text = editedBlocks[coach.id] ?? coach.block;
