@@ -119,8 +119,12 @@ self.addEventListener("fetch", (event) => {
   // Hashed build assets: cache-first (filenames are content-hashed, so a
   // cached asset is immutable). Other assets are added on first fetch.
   if (sameOrigin && url.pathname.startsWith(BASE + "assets/")) {
+    // The worker's install fetch can omit Origin while the document's
+    // crossorigin module and stylesheet requests include it. Vary: Origin
+    // must not turn a pinned, same-origin build asset into an offline miss.
+    const bootAsset = BOOT_ASSETS.some(file => url.pathname === BASE + file);
     event.respondWith(
-      caches.match(event.request).then((cached) => {
+      caches.match(event.request, { cacheName: CACHE_NAME, ignoreVary: bootAsset }).then((cached) => {
         if (cached) return cached;
         return fetch(event.request).then((response) => {
           if (response.ok) cachePutAsset(event, event.request, response);

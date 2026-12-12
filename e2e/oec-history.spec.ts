@@ -85,7 +85,7 @@ test("OEC curl aliases keep separate previous sets through a mobile swap, reload
   // the catalogue, must work offline as soon as installation completes.
   const production = await page.locator('script[src*="/assets/"]').count() > 0;
   if (production) {
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
     // Do not let Chromium's in-memory HTTP cache mask a missing shell asset.
     const missing = await page.evaluate(async () => {
       const assets = Array.from(document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>(
@@ -94,6 +94,9 @@ test("OEC curl aliases keep separate previous sets through a mobile swap, reload
       return (await Promise.all(assets.map(async url => (await caches.match(url)) ? null : url))).filter(Boolean);
     });
     expect(missing).toEqual([]);
+    const network = await context.newCDPSession(page);
+    await network.send("Network.clearBrowserCache");
+    await network.detach();
     await context.setOffline(true);
   }
   await page.goto("programs/curls/days/upper");
