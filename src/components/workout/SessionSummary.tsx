@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle, ChevronDown } from "lucide-react";
 import { useExerciseNormalization } from "@/components/app/ExerciseNormalizationProvider";
-import type { WorkoutLogDocument } from "@/lib/programs/types";
+import type { ProgramDocument, WorkoutLogDocument } from "@/lib/programs/types";
 import { logRepo } from "@/lib/storage/logRepo";
 import { projectExerciseHistory } from "@/lib/workout/historyProjection";
 import { sessionChanges } from "@/lib/workout/performance";
@@ -42,6 +42,7 @@ export function computeSessionSummary(cells: CellMap): SessionSummaryStats {
 }
 
 type Props = {
+  program?: ProgramDocument;
   dayTitle: string;
   logId?: string | null;
   stats: SessionSummaryStats;
@@ -58,7 +59,7 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "pr
   );
 }
 
-function SessionComparison({ logId }: { logId: string }) {
+function SessionComparison({ logId, program }: { logId: string; program?: ProgramDocument }) {
   const { context } = useExerciseNormalization();
   const [logs, setLogs] = useState<WorkoutLogDocument[]>([]);
   const [failed, setFailed] = useState(false);
@@ -69,8 +70,8 @@ function SessionComparison({ logId }: { logId: string }) {
     return () => { live = false; };
   }, []);
   const changes = useMemo(() => sessionChanges(
-    projectExerciseHistory(logs, context), logs, logId,
-  ), [logs, context, logId]);
+    projectExerciseHistory(logs, context, program ? [program] : []), logs, logId,
+  ), [logs, context, logId, program]);
   if (failed) return <p className="wk-summary-sub">Saved. Previous sets couldn’t be loaded.</p>;
   if (!changes.length) return null;
   return (
@@ -90,7 +91,7 @@ function SessionComparison({ logId }: { logId: string }) {
   );
 }
 
-export function SessionSummary({ dayTitle, logId, stats, onNext, onReview }: Props) {
+export function SessionSummary({ dayTitle, program, logId, stats, onNext, onReview }: Props) {
   const nextRef = useRef<HTMLButtonElement>(null);
   const pct = stats.setsTotal > 0 ? Math.round((stats.setsDone / stats.setsTotal) * 100) : 0;
 
@@ -123,7 +124,7 @@ export function SessionSummary({ dayTitle, logId, stats, onNext, onReview }: Pro
           {stats.misses > 0 && <Stat label={stats.misses === 1 ? "Miss" : "Misses"} value={stats.misses} tone="bad" />}
         </div>
 
-        {logId && stats.setsDone > 0 && <SessionComparison logId={logId} />}
+        {logId && stats.setsDone > 0 && <SessionComparison logId={logId} program={program} />}
         <div className="wk-summary-actions">
           <button type="button" className="btn ghost wk-btn" onClick={onReview}>
             Review session

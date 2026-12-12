@@ -1,5 +1,5 @@
 import type { ExerciseIdentityContext } from "@/lib/catalog/identity";
-import type { WorkoutLogDocument } from "@/lib/programs/types";
+import type { ProgramDocument, WorkoutLogDocument } from "@/lib/programs/types";
 import { previousSetLabel, projectExerciseHistory } from "@/lib/workout/historyProjection";
 import { localDateString, logLocalDate } from "@/lib/workout/localDate";
 import { setsForRow } from "@/lib/workout/performance";
@@ -17,6 +17,7 @@ export function recentTraining(
   weeks: TrainingRecap["weeks"],
   programId: string,
   now = new Date(),
+  programs: readonly ProgramDocument[] = [],
 ) {
   const start = new Date(now);
   start.setDate(start.getDate() - weeks * 7 + 1);
@@ -30,7 +31,7 @@ export function recentTraining(
       && localDateString(new Date(`${date}T12:00:00`)) === date;
   });
   const byId = new Map(completed.map(log => [log.id, log]));
-  const history = projectExerciseHistory(completed, context);
+  const history = projectExerciseHistory(completed, context, programs);
   const lifts = new Map<string, string>();
   const sessions = new Map<string, { date: string; entries: { key: string; sets: string[] }[] }>();
   for (const row of history.rows) {

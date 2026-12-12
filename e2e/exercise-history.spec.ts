@@ -10,6 +10,41 @@ async function openHistoryDrawer(page: Page) {
   await expect(page.getByRole("dialog")).toBeVisible();
 }
 
+test("a deload keeps the previous weight for an unlisted exercise after import and reload", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addInitScript(() => localStorage.setItem("trainer-theme", "iris"));
+  const name = "Seated twin pulley press";
+  await page.goto("import");
+  await page.locator("textarea").fill(JSON.stringify({
+    title: "Training block", weeks: 2,
+    days: [{ day: 1, title: "Upper", sections: [{ type: "strength", name: "Main", groups: [
+      { type: "single", exercises: [{ name, sets: 1, reps: "8", unit: "kg", variants: [
+        { weeks: [2], reps: "5", load: "15" },
+      ] }] },
+    ] }] }],
+  }));
+  await page.getByRole("button", { name: /validate/i }).click();
+  await page.getByRole("button", { name: "Keep as custom" }).click();
+  await page.getByRole("button", { name: /review import/i }).click();
+  await page.getByRole("button", { name: /save program/i }).click();
+  await expect(page.getByRole("heading", { name: "Training block" })).toBeVisible();
+  await page.goto("today");
+  const cell = page.locator('input[id^="cell-"]').first();
+  await cell.fill("22.5kgx8");
+  await cell.blur();
+  await finishWorkout(page, { review: false });
+  await page.getByRole("button", { name: "Continue to next day" }).click();
+  await expect(page.locator(".wk-ex-rx").first()).toContainText("15");
+  await page.reload();
+  await openHistoryDrawer(page);
+  const previous = page.getByRole("button", { name: "22.5 kg × 8" });
+  await expect(previous).toBeVisible();
+  await expect(page.getByTestId("history-row")).toHaveCount(1);
+  await previous.click();
+  await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("8");
+  await expect(cell).toHaveValue("");
+});
+
 // ---------------------------------------------------------------------------
 // Exercise History suite — serial mode so tests share seeded DB state
 // ---------------------------------------------------------------------------

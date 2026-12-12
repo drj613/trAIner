@@ -275,7 +275,7 @@ export function HistoryClient() {
   // `context` is a dependency, so a correction saved from a history row
   // regroups the page from the logs already in memory — no second read, and
   // nothing about what was logged changes.
-  const projection = useMemo(() => projectExerciseHistory(logs, context), [logs, context]);
+  const projection = useMemo(() => projectExerciseHistory(logs, context, programs), [logs, context, programs]);
 
   const families = useMemo(() => [...projection.familySummaries.values()], [projection]);
 

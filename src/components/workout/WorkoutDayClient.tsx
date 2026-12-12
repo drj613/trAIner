@@ -31,7 +31,6 @@ import {
   versionKeyForIdentity,
 } from "@/lib/workout/historyProjection";
 import { useExerciseNormalization } from "@/components/app/ExerciseNormalizationProvider";
-import { resolveExerciseIdentity } from "@/lib/catalog/identity";
 import { ExerciseCorrectionSheet, type CorrectionTarget } from "@/components/catalog/ExerciseCorrectionSheet";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { ModifyAiModal } from "./ModifyAiModal";
@@ -750,10 +749,8 @@ function WorkoutBody({
    *    rows from the logs already in memory. What the user logged is untouched:
    *    only `currentVersionLabel` and the grouping move.
    *
-   * Resolution goes through the slot's optional canonical id first and falls
-   * back to the performed name; the slot id is passed because the resolver's
-   * input requires it, but it is never the primary key — a slot id is a position
-   * in one routine, and history follows the exercise across routines.
+   * Catalogue identities span routines. For unlisted exercises the projection
+   * can link the same named lift across weekly versions of a routine slot.
    */
   const historyView = useMemo(() => {
     if (!historyTarget || typeof historyData === "string") return null;
@@ -765,17 +762,9 @@ function WorkoutBody({
         }
       }
     }
-    const identity = resolveExerciseIdentity(
-      {
-        kind: "stored-exercise",
-        canonicalExerciseId,
-        slotId: historyTarget.exerciseId,
-        performedName: historyTarget.exerciseName,
-      },
-      identityContext,
-    );
     const { logs, currentLogId } = historyData;
-    const projection = projectExerciseHistory(logs, identityContext);
+    const projection = projectExerciseHistory(logs, identityContext, [program]);
+    const identity = projection.resolveEntry(program.id, { ...historyTarget, canonicalExerciseId });
     // Omit the active slot's autosave from the timeline. A resumed log can
     // contain other slots that still belong in this movement's history.
     const current = logs.find(log => log.id === currentLogId);
@@ -787,7 +776,7 @@ function WorkoutBody({
       activeVersionKey: versionKeyForIdentity(identity),
       previousSession: previousSessionForVersion(rowsForVersion(projection, identity), logs, currentLogId),
     };
-  }, [historyTarget, historyData, day, identityContext]);
+  }, [historyTarget, historyData, day, program, identityContext]);
 
   // Resolve which session this visit shows and hydrate from it.
   //
@@ -1251,6 +1240,7 @@ function WorkoutBody({
 
       {summary && (
         <SessionSummary
+          program={program}
           dayTitle={day.title}
           stats={summary}
           logId={logIdRef.current}

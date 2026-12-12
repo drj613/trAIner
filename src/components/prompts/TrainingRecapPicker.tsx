@@ -94,8 +94,8 @@ function RecapSelection({ initial, onBack, onReview }: {
     });
     return () => { cancelled = true; };
   }, []);
-  const training = useMemo(() => recentTraining(Array.isArray(logs) ? logs : [], context, weeks, programId),
-    [logs, context, weeks, programId]);
+  const training = useMemo(() => recentTraining(Array.isArray(logs) ? logs : [], context, weeks, programId, new Date(), programs),
+    [logs, context, weeks, programId, programs]);
   const selected = new Set(liftKeys ?? training.lifts.keys());
   const { text, workoutCount } = buildTrainingRecap(training, selected);
   const options = historyRoutineOptions(Array.isArray(logs) ? logs : [], programs);

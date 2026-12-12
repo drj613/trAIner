@@ -481,7 +481,7 @@ export function ImportClient() {
   if (step === "resolve" && review) {
     return (
       <div className="stack">
-        <PageHeader title="Resolve exercises" description="Choose a version or keep each name as custom. Custom exercises have no linked history." />
+        <PageHeader title="Resolve exercises" description="Choose a version to link history across routines, or keep the name as custom." />
         <ResolutionStep
           items={unresolvedItems}
           groups={groups}
