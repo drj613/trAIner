@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { ExerciseDiff } from "@/lib/workout/programDiff";
+import { prescriptionLoad } from "@/lib/workout/exerciseSwap";
 import type { ProgramDay } from "@/lib/programs/types";
 import type { ImportWarning } from "@/lib/programs/types";
 import type { EditScope, ProgramEditPreview } from "@/lib/programs/edits";
@@ -17,7 +18,7 @@ const typeStyle: Record<string, { bg: string; color: string; label: string }> = 
 function ExField({ label, before, after }: { label: string; before?: string | number; after?: string | number }) {
   if (before === after) return null;
   return (
-    <div style={{ display: "flex", gap: 8, fontSize: 12, fontFamily: "var(--font-ui)", marginTop: 2 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 13, fontFamily: "var(--font-ui)", marginTop: 2 }}>
       <span style={{ color: "var(--fg-4)", minWidth: 40 }}>{label}</span>
       {before !== undefined && <span style={{ color: "var(--bad)", textDecoration: "line-through" }}>{before}</span>}
       {after !== undefined && <span style={{ color: "var(--good)" }}>{after}</span>}
@@ -101,26 +102,38 @@ export function DiffReview({
           <EditScopeControl scope={scope} onChange={onScopeChange} title={scopeTitle ?? replacement.title} dayNumber={dayNumber ?? replacement.dayNumber} />
         </div>
       )}
-      <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
+      <div style={{ flex: 1, overflowY: "auto", overflowWrap: "anywhere", padding: 12 }}>
         {editPreview && <EditImpactPreview preview={editPreview} warnings={warnings} includeExceptionDayIds={includeExceptionDayIds} onIncludeExceptionDayIdsChange={onIncludeExceptionDayIdsChange} />}
         {diffs.length === 0 && !editPreview && <p style={{ color: "var(--fg-3)", fontSize: 13 }}>The pasted workout appears identical to the current day.</p>}
         {diffs.map((diff) => {
           const s = typeStyle[diff.type] ?? typeStyle.modified;
+          const renamed = diff.type === "modified" && diff.before?.name !== diff.after?.name;
+          const previousLoad = prescriptionLoad(diff.before);
+          const nextLoad = prescriptionLoad(diff.after);
           return (
             <div key={diff.exerciseId} style={{
-              marginBottom: 8, padding: "10px 12px",
+              marginBlock: 8, padding: "10px 12px",
               background: s.bg, border: `1px solid ${s.color}30`,
               borderLeft: `3px solid ${s.color}`, borderRadius: "var(--r)",
             }}>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                <span style={{ fontWeight: 600, fontSize: 13, color: "var(--fg)" }}>{diff.exerciseName}</span>
-                <span style={{ fontSize: 12, color: s.color, fontFamily: "var(--font-ui)", textTransform: "none", letterSpacing: "normal" }}>{s.label}</span>
-              </div>
+              {renamed ? (
+                <div className="text-sm">
+                  <div className="muted">{diff.before?.name}</div>
+                  <strong>→ {diff.after?.name}</strong>
+                </div>
+              ) : (
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                  <span style={{ fontWeight: 600, fontSize: 13, color: "var(--fg)" }}>{diff.exerciseName}</span>
+                  <span style={{ fontSize: 12, color: s.color, fontFamily: "var(--font-ui)", textTransform: "none", letterSpacing: "normal" }}>{s.label}</span>
+                </div>
+              )}
               {diff.type === "modified" && (
                 <div style={{ marginTop: 4 }}>
                   <ExField label="sets" before={diff.before?.sets} after={diff.after?.sets} />
                   <ExField label="reps" before={diff.before?.reps} after={diff.after?.reps} />
-                  <ExField label="load" before={diff.before?.load} after={diff.after?.load} />
+                  {renamed && previousLoad && previousLoad === nextLoad
+                    ? <p className="text-sm">Keep {previousLoad}</p>
+                    : <ExField label="Load" before={previousLoad} after={nextLoad ?? (previousLoad ? "Cleared" : undefined)} />}
                   <ExField label="rest" before={diff.before?.rest} after={diff.after?.rest} />
                 </div>
               )}

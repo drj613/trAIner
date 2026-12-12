@@ -138,6 +138,25 @@ afterEach(async () => {
 });
 
 describe("session persistence — no phantom or duplicate logs", () => {
+  it("keeps a replaced empty exercise out of the live set count without losing its stored entry", async () => {
+    const performedAt = "2026-06-11T15:00:00.000Z";
+    useFakeClock(performedAt);
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const replaced = { exerciseId: "old-slot", exerciseName: "Old Press", sets: [] };
+    await logRepo.save({
+      id: "in-progress", programId: program.id, dayId: "day-1", performedAt,
+      entries: [replaced, { exerciseId: "e1", sets: [{ setNumber: 1, weight: 80, reps: 5 }] }],
+    });
+    renderDay();
+    await screen.findByRole("heading", { level: 1, name: "Push Day" });
+    await waitFor(() => expect(cell("e1", 0)).toHaveValue("80x5"));
+    expect(screen.getByText("1/2 sets")).toBeInTheDocument();
+    await typeIntoCell(user, cell("e1", 1), "85x5");
+    await drainSaves();
+    expect(screen.getByText("2/2 sets")).toBeInTheDocument();
+    expect((await logRepo.get("in-progress"))?.entries[0]).toEqual(replaced);
+  });
+
   it("visiting a day and navigating away writes no log", async () => {
     const view = renderDay();
     await screen.findByRole("heading", { level: 1, name: "Push Day" });

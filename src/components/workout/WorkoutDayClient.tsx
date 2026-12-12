@@ -847,6 +847,12 @@ function WorkoutBody({
           return;
         }
         const exercise = prescriptions.get(raw.exerciseId);
+        // A swap can leave the old slot in an autosaved session. Hydrating
+        // that empty slot creates an extra set with no input on screen.
+        if (!exercise && !raw.sets?.length && !target.completedAt && !target.skippedAt) {
+          preserved.set(index, raw);
+          return;
+        }
         hydrated[raw.exerciseId] = hydrateFromLog(raw, exercise?.sets, exercise?.unit);
         // No guard on `notes`: `entryIsFullyHydratable` has already rejected any
         // entry whose notes is not text, so a guard here could never fire.

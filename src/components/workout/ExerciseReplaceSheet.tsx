@@ -14,6 +14,7 @@ import { toTitleCase } from "@/lib/catalog/normalize";
 import type { ProgramExercise, WorkoutLogDocument } from "@/lib/programs/types";
 import { logRepo } from "@/lib/storage/logRepo";
 import { useVisualViewport } from "@/lib/ui/useVisualViewport";
+import { prescriptionLoad } from "@/lib/workout/exerciseSwap";
 import { lastSetsForSubstitutes, substituteGroups } from "@/lib/workout/substitutes";
 import { useFocusTrap } from "@/lib/workout/useFocusTrap";
 import "./exercise-replace.css";
@@ -84,7 +85,7 @@ export function ExerciseReplaceSheet({ exercise, currentLogId = null, hasLoggedW
     setKeepLoad(false);
   }
 
-  const load = exercise?.load?.trim();
+  const load = prescriptionLoad(exercise);
   function handleConfirm() {
     if (!selected || hasLoggedWork) return;
     if (load) onSelect(selected, keepLoad);

@@ -66,7 +66,8 @@ afterEach(resetDbConnection);
 
 test("same movement opens with familiar versions first and the last actual set for each", async () => {
   const { ui, user } = setup();
-  const incline = await ui.findByRole("button", { name: /Incline Dumbbell Bench Press.*17.5 kg × 7/ });
+  await ui.findByText("Last set · 17.5 kg × 7");
+  const incline = ui.getByRole("button", { name: /Incline Dumbbell Bench Press.*17.5 kg × 7/ });
   expect(ui.getByRole("button", { name: /Machine Bench Press.*80 lb × 10/ })).toBeInTheDocument();
   expect(ui.getAllByText("Barbell Bench Press")).toHaveLength(1);
   await user.selectOptions(ui.getByLabelText("Available equipment"), "dumbbell");
@@ -101,7 +102,8 @@ test("does not carry the old prescription unless explicitly checked and resets t
 
 test("can look up alternatives but cannot relabel logged work", async () => {
   const { user, ui, onSelect, onClose } = setup(true);
-  await user.click(await ui.findByRole("button", { name: /Machine Bench Press.*80 lb × 10/ }));
+  await ui.findByText("Last set · 80 lb × 10");
+  await user.click(ui.getByRole("button", { name: /Machine Bench Press.*80 lb × 10/ }));
   expect(ui.getByRole("status")).toHaveTextContent(/already has sets or notes/);
   expect(ui.queryByRole("button", { name: "Replace exercise" })).toBeNull();
   expect(onSelect).not.toHaveBeenCalled();
