@@ -15,6 +15,7 @@ import type { HeatmapCell } from "@/lib/analytics/trainingHeatmap";
 import type { BodyweightEntry, ProfileDocument } from "@/lib/programs/types";
 import { TRAINING_GOALS, type TrainingGoal } from "@/lib/programs/types";
 import { GOAL_LABELS } from "@/lib/programs/routineMeta";
+import { profileInjuries } from "@/lib/prompts/profileFields";
 import { RankedGoalsEditor, RankedGoalsList } from "./RankedGoalsEditor";
 
 const sectionLabelStyle = { fontSize: 13, fontWeight: 500, color: "var(--fg-2)" } as const;
@@ -337,9 +338,12 @@ export function ProfileClient() {
   }, [isCreating]);
 
   function startEdit(section: EditingSection) {
+    if (!profile) return;
     setSaveError(null);
     setJustCreated(false);
-    setDraft({ ...profile! });
+    setDraft(section === "injuries"
+      ? { ...profile, injuries: profileInjuries(profile) }
+      : { ...profile });
     setEditingSection(section);
   }
 
@@ -660,11 +664,13 @@ export function ProfileClient() {
             field="injuries"
             inputAriaLabel="Injury or limitation"
             addButtonAriaLabel="Add injury or limitation"
-            items={draft.injuries ?? draft.constraints}
-            onChange={(injuries) => setDraft((d) => d && { ...d, injuries })}
+            items={draft.injuries ?? []}
+            onChange={(injuries) => setDraft((d) => d && {
+              ...d, injuries, constraints: injuries.length ? d.constraints : [],
+            })}
           />
         ) : (
-          <ChipList items={profile.injuries ?? profile.constraints} />
+          <ChipList items={profileInjuries(profile)} />
         )}
       </ProfileCard>
 

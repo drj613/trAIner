@@ -483,6 +483,38 @@ test("keeps selected coach reference text collapsed initially", async () => {
 });
 
 describe("Prompt Studio draft", () => {
+  it("adds newly visible lifts when expanding a recap and remembers explicit exclusions", async () => {
+    const dialog = HTMLDialogElement.prototype;
+    const original = { showModal: dialog.showModal, close: dialog.close };
+    dialog.showModal = function () { this.open = true; };
+    dialog.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
+    const older = new Date();
+    older.setDate(older.getDate() - 20);
+    try {
+      jest.mocked(logRepo.list).mockResolvedValue([
+        { ...mockHistory.logWithHighAndLowBar, performedDate: localDateString() },
+        { ...mockHistory.logsWithDuplicateHighBarEntries[1], performedDate: localDateString(older) },
+      ]);
+      await renderBuilder(false);
+      const open = screen.getByRole("button", { name: /Plan my next block/ });
+      await clickAndSettle(open);
+      await clickAndSettle(screen.getByRole("checkbox", { name: /Low Bar Back Squat/ }));
+      await clickAndSettle(screen.getByRole("button", { name: "Review recap" }));
+      await clickAndSettle(screen.getByRole("button", { name: "Add to prompt" }));
+      await clickAndSettle(open);
+      await clickAndSettle(screen.getByRole("button", { name: "Change selection" }));
+      await clickAndSettle(screen.getByRole("button", { name: "Last 4 weeks" }));
+      expect(screen.getByRole("checkbox", { name: /Bench Press/ })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /Low Bar Back Squat/ })).not.toBeChecked();
+      await clickAndSettle(screen.getByRole("button", { name: "Rebuild recap" }));
+      const text = screen.getByLabelText<HTMLTextAreaElement>("Edit training recap").value;
+      expect(text).toContain("185 lb × 5");
+      expect(text).not.toContain("275 lb");
+    } finally {
+      Object.assign(dialog, original);
+    }
+  });
+
   it("only shares a reviewed recap, keeps it out of presets and clears it on reset", async () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });

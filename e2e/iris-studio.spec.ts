@@ -2,6 +2,25 @@ import { expect, test } from "@playwright/test";
 
 test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
+test("copying from an open preview falls back to selected text when clipboard access is denied", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("trainer-theme", "iris");
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async () => { throw new DOMException("Blocked", "NotAllowedError"); },
+    } });
+  });
+  await page.goto("prompts");
+  await page.getByRole("button", { name: "Preview", exact: true }).tap();
+  const preview = page.getByRole("dialog", { name: "Prompt preview" });
+  await preview.getByRole("button", { name: "Copy prompt" }).tap();
+  await expect(preview.getByRole("alert")).toContainText("Clipboard access is unavailable");
+  const selected = await preview.locator("textarea").evaluate(input =>
+    input.value.length > 0 && input.selectionStart === 0 && input.selectionEnd === input.value.length);
+  expect(selected).toBe(true);
+  await preview.getByRole("button", { name: "Close preview" }).tap();
+  await expect(preview).toHaveCount(0);
+});
+
 test("Iris keeps the prompt and copy actions in reach while editing from mobile sheets", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("trainer-theme", "iris"));
   await page.goto("prompts");

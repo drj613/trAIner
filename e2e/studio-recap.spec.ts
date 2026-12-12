@@ -18,6 +18,10 @@ test("Iris lets you review and edit completed sets before adding them to the cop
   const trigger = page.getByRole("button", { name: /Plan my next block/ });
   const dialog = page.getByRole("dialog", { name: "Plan my next block" });
   await trigger.tap();
+  await expect(dialog).toBeVisible();
+  await page.touchscreen.tap(10, 4);
+  await expect(dialog).toHaveCount(0);
+  await trigger.tap();
   await dialog.getByRole("button", { name: "Last 4 weeks" }).tap();
   await expect(dialog.getByText("1 workout selected")).toBeVisible();
   const body = dialog.locator(".recap-body");

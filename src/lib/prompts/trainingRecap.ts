@@ -7,7 +7,7 @@ import { setsForRow } from "@/lib/workout/performance";
 export type TrainingRecap = {
   weeks: 2 | 4;
   programId: string;
-  liftKeys: string[];
+  excludedLiftKeys: string[];
   text: string;
 };
 

@@ -156,6 +156,18 @@ function existingProfile(overrides: Partial<ProfileDocument> = {}): ProfileDocum
 }
 
 describe("ProfileClient — ranked goals (existing profile)", () => {
+  it("lets users see and remove legacy limitations that would otherwise reappear in prompts", async () => {
+    mockProfile = existingProfile({ constraints: ["Legacy limitation"] });
+    render(<MemoryRouter><ProfileClient /></MemoryRouter>);
+    expect(screen.getByText("Legacy limitation")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /edit injuries/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Legacy limitation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
+      injuries: [], constraints: [],
+    })));
+  });
+
   it("keeps typed entries when saving an individual section and never duplicates them", async () => {
     mockProfile = existingProfile({ equipment: ["Barbell"] });
     render(<MemoryRouter><ProfileClient /></MemoryRouter>);

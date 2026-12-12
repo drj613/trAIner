@@ -39,7 +39,14 @@ function RecapDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <dialog ref={dialog} className="recap-dialog" aria-labelledby="recap-title" onClose={onClose}>
+    <dialog ref={dialog} className="recap-dialog" aria-labelledby="recap-title" onClose={onClose}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) {
+          event.currentTarget.close();
+        }
+      }}>
       <header className="studio-heading">
         <h2 id="recap-title"><History />Plan my next block</h2>
         <button type="button" className="btn ghost" aria-label="Close training recap" onClick={() => dialog.current?.close()}>
@@ -83,7 +90,9 @@ function RecapSelection({ initial, onBack, onReview }: {
   const [logs, setLogs] = useState<WorkoutLogDocument[] | "error">();
   const [weeks, setWeeks] = useState<2 | 4>(initial?.weeks ?? 2);
   const [programId, setProgramId] = useState(initial?.programId ?? programs.find(p => p.active)?.id ?? "");
-  const [liftKeys, setLiftKeys] = useState<string[] | null>(initial?.liftKeys ?? null);
+  // Remember explicit exclusions across period changes. A lift outside the
+  // shorter period hasn't been deselected just because it wasn't visible.
+  const [excluded, setExcluded] = useState(() => new Set(initial?.excludedLiftKeys));
 
   useEffect(() => {
     let cancelled = false;
@@ -96,7 +105,7 @@ function RecapSelection({ initial, onBack, onReview }: {
   }, []);
   const training = useMemo(() => recentTraining(Array.isArray(logs) ? logs : [], context, weeks, programId, new Date(), programs),
     [logs, context, weeks, programId, programs]);
-  const selected = new Set(liftKeys ?? training.lifts.keys());
+  const selected = new Set([...training.lifts.keys()].filter(key => !excluded.has(key)));
   const { text, workoutCount } = buildTrainingRecap(training, selected);
   const options = historyRoutineOptions(Array.isArray(logs) ? logs : [], programs);
 
@@ -112,7 +121,7 @@ function RecapSelection({ initial, onBack, onReview }: {
         <label htmlFor="recap-routine">Routine</label>
         <select className="input" id="recap-routine" value={programId} onChange={event => {
           setProgramId(event.target.value);
-          setLiftKeys(null);
+          setExcluded(new Set());
         }}>
           <option value="">All routines</option>
           {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -127,7 +136,14 @@ function RecapSelection({ initial, onBack, onReview }: {
           <>
             <div className="studio-heading">
               <strong>{workoutCount} workout{workoutCount === 1 ? "" : "s"} selected</strong>
-              <button type="button" className="btn ghost" onClick={() => setLiftKeys(workoutCount ? [] : null)}>
+              <button type="button" className="btn ghost" onClick={() => {
+                const next = new Set(excluded);
+                for (const key of training.lifts.keys()) {
+                  if (workoutCount) next.add(key);
+                  else next.delete(key);
+                }
+                setExcluded(next);
+              }}>
                 {workoutCount ? "Clear lifts" : "Select all lifts"}
               </button>
             </div>
@@ -135,9 +151,10 @@ function RecapSelection({ initial, onBack, onReview }: {
               {[...training.lifts].map(([key, label]) => (
                 <label key={key} className="studio-toggle">
                   <input type="checkbox" checked={selected.has(key)} onChange={event => {
-                    if (event.target.checked) selected.add(key);
-                    else selected.delete(key);
-                    setLiftKeys([...selected]);
+                    const next = new Set(excluded);
+                    if (event.target.checked) next.delete(key);
+                    else next.add(key);
+                    setExcluded(next);
                   }} />
                   {label}
                 </label>
@@ -150,7 +167,7 @@ function RecapSelection({ initial, onBack, onReview }: {
       <footer>
         {initial && <button type="button" className="btn ghost" onClick={onBack}>Back</button>}
         <button type="button" className="button" disabled={!loaded || !text}
-          onClick={() => onReview({ weeks, programId, liftKeys: [...selected], text })}>
+          onClick={() => onReview({ weeks, programId, excludedLiftKeys: [...excluded], text })}>
           {initial ? "Rebuild recap" : "Review recap"}
         </button>
       </footer>

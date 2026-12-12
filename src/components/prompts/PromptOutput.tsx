@@ -36,7 +36,7 @@ export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, 
 
   useEffect(() => {
     if (!preview) return;
-    dialog.current?.showModal();
+    if (!dialog.current?.open) dialog.current?.showModal();
     if (manual) text.current?.select();
   }, [preview, manual]);
 
