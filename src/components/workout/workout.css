@@ -122,26 +122,6 @@
   padding: 1px 6px;
   border-radius: var(--wk-control);
 }
-.wk-progression {
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: var(--wk-card);
-  font-size: 13px;
-  color: var(--fg-2);
-}
-.wk-progression-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fg);
-  margin-bottom: 4px;
-}
-.wk-progression strong {
-  color: var(--fg);
-  font-weight: 500;
-}
-
 /* Inline notices (viewing banner, blocked alert, save error) */
 .wk-notice {
   display: flex;

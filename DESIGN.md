@@ -102,15 +102,21 @@ components:
 
 trAIner is a private record kept in a well-made instrument. It reads like a logbook a serious lifter would actually trust: exact figures set in monospace, tight rows that pack a full session onto one screen, ink laid on quiet charcoal surfaces. Nothing is decorative for its own sake. The data — sets, reps, weight, volume, the analysis scores — is the interface; chrome recedes so the numbers carry the page. It is calm on purpose, because it gets used mid-workout, phone in one hand, and a loud UI is a liability there.
 
-The system is token-driven and multi-theme by construction. A fresh user lands on **Linen** — a cool neutral light register with a blue accent (`ThemeProvider` default, matched by `index.html`'s `#2f6fdf` theme-color). The signature dark register is **Editor** — a Photopea-tinged neutral charcoal with a cyan accent — which is also the CSS `:root` fallback palette and the one the token values below are quoted from. The same variables drive Terminal (green), Logbook (amber), Midnight (indigo), and Paper (warm light). Every color is a `var(--…)`; a screen built against the tokens is automatically correct in all six. Depth is mostly tonal: surfaces step from `bg` up through `surface-3`, separated by hairline borders, with shadows reserved for things that genuinely float (drawer, overlays). **Because Linen is the default, its contrast is load-bearing — muted `--fg-3`/`--fg-4` ink must clear WCAG AA there, not just in the dark registers.**
+The system is token-driven and multi-theme by construction. A fresh user lands on **Linen** — a cool neutral light register with a blue accent (`ThemeProvider` default, matched by `index.html`'s `#2f6fdf` theme-color). The signature dark register is **Editor** — a Photopea-tinged neutral charcoal with a cyan accent — which is also the CSS `:root` fallback palette and the one the token values below are quoted from. The same variables drive Terminal (green), Logbook (amber), Midnight (indigo), Paper (warm light), and Iris (violet). Use the shared CSS variables for each screen. Muted text (`--fg-3` and `--fg-4`) must meet WCAG AA contrast against page and card backgrounds, including in Linen.
+
+**Iris on phones.** Workspace → Appearance → Iris follows the device color scheme by default and supports explicit light and dark settings. Iris uses a glass toolbar and bottom navigation, rounded opaque cards, and a violet primary action. Reserve space above the tabs with `--app-bottom-nav-height` for sticky controls. Prompt Studio opens details in sheets. In a workout, the steppers and the free-text cells both update the same set.
+
+**Workout controls on phones.** All themes put the next set in the bottom bar, with early finish and optional automatic rest in Workout actions. Keep the active exercise visible on the action. Manual edits, previous sets and repeats all feed the existing set grid. A repeat writes immediately and offers Undo. Choosing a past set opens an editable draft.
+
+**Exercise history.** In all themes, tapping an exercise name or its History label opens a sheet over the workout. Last time shows the previous recorded sets for that version in their original units. The movement history below keeps other versions available. Rep records and finish comparisons stay specific to a variation. The Sessions view preserves the original workout entries and notes.
 
 What it explicitly rejects: **loud fitness-app hype** (no neon gradients, motivational-poster energy, gamified confetti); the **generic SaaS dashboard** (no rounded card grids, pastel gradient hero-metrics, purple-blue startup template); the **consumer social/feed app** (no avatars, likes, streaks-as-pressure); and the **sterile clinical UI** (charcoal-warm and precise, never cold and joyless).
 
 **Key Characteristics:**
 - Information-dense, low-stimulation, monospace where figures matter
 - Tonal depth over shadow; hairline 1px borders
-- Tight radii (2/4/8px), never soft or pillowy
-- Six themes + three density modes from one token set
+- Compact radii (2/4/8px) by default, with 7/11/16px corners in Iris
+- Seven themes + three density modes from one token set
 - Accent is rare and functional — a syntax highlight, not a brand splash
 
 ## 2. Colors
@@ -205,15 +211,15 @@ Precise and restrained across the board: small hit-areas that are exact, hairlin
 - **Do** build depth from the tonal ladder (`bg`→`surface`→`surface-2`→`surface-3`) and `1px` borders, not shadows.
 - **Do** keep the accent rare — active nav, primary action, focus, section-strength. One accent per theme.
 - **Do** reserve Good/Warn/Bad/PR for genuine state, and make sure state never relies on hue alone (icon, position, or label backs it up).
-- **Do** author against the CSS variables so every screen works across all six themes and three density modes.
-- **Do** keep radii tight (2/4/8px) and type small (≈13.5px body, ≤15px titles).
+- **Do** author against the CSS variables so every screen works across all seven themes and three density modes.
+- **Do** keep radii tight (2/4/8px) and type small (≈13.5px body, ≤15px titles) outside Iris. In Iris, use the larger theme radii and 16px inputs for phone use.
 
 ### Don't:
 - **Don't** ship loud fitness-app hype: no neon gradients, no motivational-poster energy, no gamified confetti or streak celebrations.
 - **Don't** build a generic SaaS dashboard: no rounded card grids, no pastel gradient hero-metric tiles, no purple-blue startup-template look.
 - **Don't** borrow consumer social/feed patterns: no avatars, no likes, no streak-shaming, no engagement bait.
 - **Don't** go sterile-clinical: cold, gray, joyless form-portal energy is as wrong as loud.
-- **Don't** put a `box-shadow` on a resting in-flow surface — use the next tonal step instead. Shadow is only for overlays that leave the flow.
+- **Don't** add shadows to resting surfaces outside Iris. Reserve them for overlays. Iris also uses a subtle shadow token for cards and controls.
 - **Don't** use `border-left`/`border-right` colored stripes as accents; the section-rail `--sec` system is the only sanctioned colored edge and it encodes meaning.
-- **Don't** use gradient text (`background-clip: text`) or glassmorphism.
+- **Don't** use gradient text (`background-clip: text`). Keep glass surfaces limited to Iris navigation and controls.
 - **Don't** hardcode hex values in components — reference the tokens, or you break theming.

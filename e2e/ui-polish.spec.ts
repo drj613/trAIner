@@ -32,11 +32,12 @@ test("desktop navigation stays visible without a duplicate drawer trigger", asyn
   await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
 });
 
-for (const theme of ["linen", "terminal", "editor", "logbook", "paper", "midnight"]) {
+for (const theme of ["linen", "terminal", "editor", "logbook", "paper", "midnight", "iris", "iris-dark"]) {
   test(`${theme} secondary text and accent labels have readable contrast`, async ({ page }) => {
     await page.goto("import");
     const ratios = await page.evaluate((selectedTheme) => {
-      document.documentElement.setAttribute("data-theme", selectedTheme);
+      document.documentElement.setAttribute("data-theme", selectedTheme === "iris-dark" ? "iris" : selectedTheme);
+      if (selectedTheme === "iris-dark") document.documentElement.dataset.irisMode = "dark";
       const style = getComputedStyle(document.documentElement);
       function luminance(hex: string) {
         const digits = hex.trim().replace("#", "");
@@ -53,6 +54,8 @@ for (const theme of ["linen", "terminal", "editor", "logbook", "paper", "midnigh
         secondary: ratio("--fg-3", "--bg-2"),
         caption: ratio("--fg-4", "--bg-2"),
         accent: ratio("--accent", "--bg-1"),
+        accentOnSurface: ratio("--accent", "--bg-2"),
+        primaryAction: ratio("--accent-fg", "--accent"),
         warning: ratio("--warn", "--bg-1"),
       };
     }, theme);

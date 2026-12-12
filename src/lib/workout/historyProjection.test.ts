@@ -2,8 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   familyKeyForIdentity,
+  previousSessionForVersion,
+  previousSetLabel,
   projectExerciseHistory,
   rowsForIdentity,
+  rowsForVersion,
   versionKeyForIdentity,
 } from "./historyProjection";
 import {
@@ -13,6 +16,8 @@ import {
   makeHistoryProjectionFixture,
 } from "./historyProjection.testFixtures";
 import { resolveExerciseIdentity } from "@/lib/catalog/identity";
+import { parseProgramJson } from "@/lib/import/parser";
+import { getRenderableDays } from "@/lib/programs/overrides";
 import {
   backRack,
   barbell,
@@ -36,6 +41,39 @@ test("keeps two same-family entries from one log", () => {
   expect(rows.map((r) => r.performedName)).toEqual(
     expect.arrayContaining(["Low Bar Back Squat", "High Bar Back Squat"]),
   );
+});
+
+test("last time uses the exercise tapped, skips notes and the current session, and preserves logged units", () => {
+  const [previous] = logsWithDuplicateHighBarEntries;
+  const logs: WorkoutLogDocument[] = [
+    {
+      ...previous, id: "current", performedAt: "2026-05-20T14:00:00Z",
+      completedAt: undefined,
+    },
+    {
+      ...previous, id: "newer", performedAt: "2026-05-16T14:00:00Z",
+      entries: [
+        { ...previous.entries[0], sets: [], notes: "Rested" },
+        logWithHighAndLowBar.entries[1],
+      ],
+    },
+    {
+      ...previous,
+      entries: [
+        previous.entries[0],
+        { ...previous.entries[1], sets: [
+          { setNumber: 1, weight: 92.5, unit: "kg", reps: 6 },
+          { setNumber: 2, reps: 12 },
+        ] },
+      ],
+    },
+    logWithHighAndLowBar,
+  ];
+  const rows = rowsForVersion(projectExerciseHistory(logs, context), squatIdentity);
+  const previousSession = previousSessionForVersion(rows, logs, "current");
+  expect(previousSession?.date).toBe("2026-05-11");
+  expect(previousSession?.sets.map(previousSetLabel)).toEqual(["240 lb × 3", "92.5 kg × 6", "BW × 12"]);
+  expect(previousSession?.sets[1]).toMatchObject({ weight: 92.5, unit: "kg", reps: 6 });
 });
 
 test("counts distinct logs and keeps concrete metrics separate", () => {
@@ -288,6 +326,100 @@ describe("summaries", () => {
 // ─── Unresolved records ──────────────────────────────────────────────────────
 
 describe("unresolved records", () => {
+  it("follows a recurring lift across fresh variant IDs without mixing in swaps or unrelated slots", () => {
+    const name = "Seated twin pulley press";
+    const { program } = parseProgramJson(JSON.stringify({
+      title: "Block", weeks: 3, days: [{ day: 1, title: "Upper", sections: [
+        { type: "strength", groups: [{ type: "single", exercises: [{ name, sets: 3, reps: "8", variants: [
+          { weeks: [2], sets: 2, load: "15" },
+          { weeks: [3], name: "Standing twin pulley press" },
+        ] }] }] },
+      ] }],
+    }));
+    const logs: WorkoutLogDocument[] = program.days.map((day, i) => {
+      const exercise = day.sections[0].groups[0].exercises[0];
+      return {
+        id: day.id, programId: program.id, dayId: day.id,
+        performedAt: new Date(2026, 4, 1 + i * 7).toISOString(),
+        entries: [{ exerciseId: exercise.id, exerciseName: exercise.name,
+          sets: [{ setNumber: 1, weight: 20 - i, unit: "kg", reps: 8 }] }],
+      };
+    });
+    const [base, deload] = logs;
+    expect(base.entries[0].exerciseId).not.toBe(deload.entries[0].exerciseId);
+    logs.push(
+      { ...base, id: "other-plan", programId: "other-plan" },
+      { ...base, id: "other-slot", entries: [{ ...base.entries[0], exerciseId: "unrelated" }] },
+      { ...base, id: "explicit", entries: [{ ...base.entries[0], canonicalExerciseId: "retired-id" }] },
+    );
+    const projection = projectExerciseHistory(logs, context, [program]);
+    const current = projection.rows.find(row => row.logId === deload.id)!;
+    const rows = projection.rowsByVersionKey.get(current.versionKey)!;
+    expect(rows.map(row => row.logId)).toEqual([deload.id, base.id]);
+    expect(projection.familySummaries.get(current.versionKey)?.workoutCount).toBe(2);
+    expect(previousSessionForVersion(rows, logs, deload.id)?.sets).toEqual(base.entries[0].sets);
+    expect(projection.rows).toHaveLength(logs.length);
+  });
+
+  it("matches unique lifts within a replacement week, even after regrouping, without guessing between repeats", () => {
+    const press = "Seated twin pulley press";
+    const curl = "Prone twin pulley curl";
+    const row = "Twin pulley test row";
+    const day = (title: string, names: string[], number = 1) => ({
+      day: number, title, sections: [{ type: "strength", name: title, groups: names.map(name => ({
+        type: "single", exercises: [{ name, sets: 2 }],
+      })) }],
+    });
+    const { program } = parseProgramJson(JSON.stringify({
+      title: "Block", weeks: 2,
+      days: [day("Main", [press, curl, curl, row]), day("Other", [press], 2)],
+      overrides: [{ scope: "week", weekNumber: 2, days: [day("Deload", [curl, row, press, row])] }],
+    }));
+    const [base, other, deload] = getRenderableDays(program);
+    const logs = [base, other].map((d, i) => ({
+      id: d.id, dayId: d.id, programId: program.id, performedAt: "2026-05-01T12:00:00Z",
+      entries: d.sections[0].groups.map(({ exercises: [ex] }) => ({
+        exerciseId: ex.id, exerciseName: ex.name, sets: [{ setNumber: 1, weight: 20 + i, reps: 8 }],
+      })),
+    }));
+    const projection = projectExerciseHistory(logs, context, [program]);
+    const matches = deload.sections[0].groups.map(({ exercises: [ex] }) => {
+      const identity = projection.resolveEntry(program.id, { exerciseId: ex.id, exerciseName: ex.name });
+      return rowsForVersion(projection, identity).map(r => r.logId);
+    });
+    expect(matches).toEqual([[], [], [base.id], []]);
+
+    // Without a bound day, matching just the name could borrow another
+    // day's load. Legacy backups must still show the original slot's rows.
+    const legacy = projectExerciseHistory(logs, context, [{ ...program, editing: undefined }]);
+    const replaced = deload.sections[0].groups[2].exercises[0];
+    const unresolved = legacy.resolveEntry(program.id, { exerciseId: replaced.id, exerciseName: press });
+    expect(rowsForVersion(legacy, unresolved)).toEqual([]);
+    expect(rowsForVersion(legacy, legacy.resolveEntry(program.id, logs[0].entries[0]))).toHaveLength(1);
+  });
+
+  it("keeps repeats of a shared ID together when a legacy routine has only partial bindings", () => {
+    const { program } = parseProgramJson(JSON.stringify({
+      title: "Block", weeks: 2, days: [{ day: 1, title: "Press", sections: [
+        { type: "strength", groups: [{ exercises: [{ name: "Double pulley test press" }] }] },
+      ] }],
+    }));
+    const [first, second] = program.days;
+    const lift = first.sections[0].groups[0].exercises[0];
+    const entry = { exerciseId: lift.id, exerciseName: lift.name, sets: [{ setNumber: 1, reps: 8 }] };
+    const logs = [first, second].map((day, i) => ({
+      id: day.id, dayId: day.id, programId: program.id, entries: [entry],
+      performedAt: new Date(2026, 4, 1 + i * 7).toISOString(),
+    }));
+    const metadata = program.editing!;
+    metadata.elementBindings = metadata.elementBindings.filter(b => b.occurrenceDayId === first.id);
+    const projection = projectExerciseHistory(logs, context, [program]);
+    const identity = projection.resolveEntry(program.id, entry);
+    expect(rowsForVersion(projection, identity)).toHaveLength(2);
+    expect(projection.resolveEntry(program.id, { ...entry, exerciseId: "other" }).groupKey)
+      .not.toBe(identity.groupKey);
+  });
+
   const unknown: WorkoutLogDocument = {
     id: "log-unknown", programId: "p1", dayId: "d1",
     performedAt: "2026-08-01T14:00:00.000Z", performedDate: "2026-08-01",

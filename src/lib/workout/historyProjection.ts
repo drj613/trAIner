@@ -20,7 +20,8 @@ import {
   type ExerciseIdentityResult,
 } from "@/lib/catalog/identity";
 import { normalizeExerciseName } from "@/lib/catalog/normalize";
-import type { WorkoutLogDocument, WorkoutLogEntry, WorkoutSetLog } from "@/lib/programs/types";
+import { getRenderableDays } from "@/lib/programs/overrides";
+import type { ProgramDay, ProgramDocument, WorkoutLogDocument, WorkoutLogEntry, WorkoutSetLog } from "@/lib/programs/types";
 import {
   deriveVolumeTrend,
   entryHasHistoryData,
@@ -95,13 +96,20 @@ export type VersionHistorySummary = {
   trend: "up" | "flat" | "down";
 };
 
+type HistoryEntry = Pick<WorkoutLogEntry, "exerciseId" | "canonicalExerciseId" | "exerciseName">;
+
 export type ExerciseHistoryProjection = {
+  resolveEntry: (programId: string, entry: HistoryEntry) => ExerciseIdentityResult;
   rows: ExerciseHistoryRow[];
   rowsByFamilyKey: ReadonlyMap<string, ExerciseHistoryRow[]>;
   rowsByVersionKey: ReadonlyMap<string, ExerciseHistoryRow[]>;
   familySummaries: ReadonlyMap<string, FamilyHistorySummary>;
   versionSummaries: ReadonlyMap<string, VersionHistorySummary>;
 };
+
+function fullName(name: string) {
+  return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
 
 /**
  * Key for an identity the resolver could not tie to a concrete catalogue
@@ -115,9 +123,14 @@ export type ExerciseHistoryProjection = {
  * (`identityCacheKey` below keys on the performed name too); qualifying the key
  * the same way keeps that distinction instead of throwing it away here.
  *
- * Normalizing means casing and punctuation do not split one exercise in two.
+ * Recurring lifts retain punctuation so setup details stay distinct.
  */
 function unresolvedKey(identity: ExerciseIdentityResult): string {
+  // A weekly variant can also be an exercise swap. Only the same full label
+  // on the same recurring slot can share name-only sets across occurrences.
+  if (identity.groupKey.startsWith("template:") && identity.performedName) {
+    return `${identity.groupKey}#${fullName(identity.performedName)}`;
+  }
   const normalized = identity.performedName ? normalizeExerciseName(identity.performedName) : "";
   return normalized ? `${identity.groupKey}#${normalized}` : identity.groupKey;
 }
@@ -167,6 +180,44 @@ export function rowsForVersion(
   return projection.rowsByVersionKey.get(versionKeyForIdentity(identity)) ?? [];
 }
 
+export type PreviousSession = { date: string; sets: WorkoutSetLog[] };
+
+export function previousSetLabel(set: WorkoutSetLog): string {
+  const load = set.weight == null ? "BW" : `${set.weight} ${set.unit === "kg" ? "kg" : "lb"}`;
+  const reps = setReps(set);
+  return reps ? `${load} × ${reps}` : load;
+}
+
+/** The last workout with sets of this exact version, including repeated slots. */
+export function previousSessionForVersion(
+  newestFirst: readonly ExerciseHistoryRow[],
+  logs: readonly WorkoutLogDocument[],
+  currentLogId: string | null,
+): PreviousSession | undefined {
+  const byId = new Map(logs.map((log) => [log.id, log]));
+  const sets: WorkoutSetLog[] = [];
+  let previous: ExerciseHistoryRow | undefined;
+  for (const row of newestFirst) {
+    if (previous && row.logId !== previous.logId) break;
+    if (currentLogId !== null && row.logId === currentLogId) continue;
+    const log = byId.get(row.logId);
+    if (!log || log.skippedAt) continue;
+    const entry = log.entries[row.entryIndex];
+    if (!entry) continue;
+    for (const set of readableSets(entry)) {
+      // The full history retains free text, misses and skipped sets. Highlight
+      // actual logged loads here, never the prescription or converted tonnage.
+      if (typeof set.rawCell === "string" && set.rawCell.trim()) continue;
+      const weight = typeof set.weight === "number" && Number.isFinite(set.weight);
+      const reps = setReps(set);
+      if (!weight && (set.weight != null || !reps)) continue;
+      sets.push(set);
+      previous = row;
+    }
+  }
+  return previous ? { date: previous.performedDate, sets } : undefined;
+}
+
 type ProjectedEntry = {
   row: ExerciseHistoryRow;
   entry: WorkoutLogEntry;
@@ -175,12 +226,68 @@ type ProjectedEntry = {
   versionKey: string;
 };
 
-function identityCacheKey(entry: WorkoutLogEntry): string {
+function identityCacheKey(entry: HistoryEntry): string {
   return JSON.stringify([
     entry.canonicalExerciseId ?? null,
     entry.exerciseId,
     entryPerformedName(entry) ?? null,
   ]);
+}
+
+// A replacement day may have new sections and groups. Only a unique, named
+// lift on both sides can reconnect it to the original day for history.
+function uniqueLifts(day: ProgramDay) {
+  const ids = new Map<string, string | null>();
+  if (!Array.isArray(day.sections)) return ids;
+  for (const section of day.sections) {
+    if (!Array.isArray(section?.groups)) continue;
+    for (const group of section.groups) {
+      if (!Array.isArray(group?.exercises)) continue;
+      for (const exercise of group.exercises) {
+        if (typeof exercise?.name !== "string") continue;
+        const name = fullName(exercise.name);
+        const unique = !ids.has(name) && !exercise.canonicalExerciseId && typeof exercise.id === "string";
+        ids.set(name, unique ? exercise.id : null);
+      }
+    }
+  }
+  return ids;
+}
+
+// The importer gives variants fresh IDs, including weeks that change only
+// reps or load. Older routines can bind a shared exercise ID in just one
+// week, so index by routine and exercise ID across all of its occurrences.
+function recurringSlots(programs: readonly ProgramDocument[]) {
+  const slots = new Map<string, string | null>();
+  for (const program of programs) {
+    const editing = program.editing;
+    if (!editing || !Array.isArray(editing.elementBindings)) continue;
+    const slotKey = (id: string) => JSON.stringify([program.id, id]);
+    const templateKey = (id: string) => `template:${slotKey(id)}`;
+    for (const binding of editing.elementBindings) {
+      if (binding?.kind !== "exercise" || typeof binding.templateElementId !== "string" ||
+          !binding.templateElementId || typeof binding.occurrenceElementId !== "string" || !binding.occurrenceElementId) continue;
+      const key = slotKey(binding.occurrenceElementId);
+      const template = templateKey(binding.templateElementId);
+      // Conflicting bindings in an older backup give no reliable match.
+      slots.set(key, slots.has(key) && slots.get(key) !== template ? null : template);
+    }
+    if (!program.overrides?.length || !Array.isArray(editing.dayBindings) || !Array.isArray(editing.templateDays)) continue;
+    const templates = new Map(editing.templateDays.filter(day => day?.id).map(day => [day.id, day]));
+    for (const [index, day] of getRenderableDays(program).entries()) {
+      if (day === program.days[index]) continue;
+      const bound = editing.dayBindings.filter(b => b?.occurrenceDayId === day.id);
+      const template = bound.length === 1 && templates.get(bound[0].templateDayId);
+      if (!template) continue;
+      const originals = uniqueLifts(template);
+      for (const [name, id] of uniqueLifts(day)) {
+        const originalId = originals.get(name);
+        if (!id || !originalId || slots.has(slotKey(id))) continue;
+        slots.set(slotKey(id), templateKey(originalId));
+      }
+    }
+  }
+  return slots;
 }
 
 /**
@@ -301,23 +408,27 @@ function pushInto<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 export function projectExerciseHistory(
   logs: readonly WorkoutLogDocument[],
   context: ExerciseIdentityContext,
+  programs: readonly ProgramDocument[] = [],
 ): ExerciseHistoryProjection {
+  const slots = recurringSlots(programs);
   const identityCache = new Map<string, ExerciseIdentityResult>();
-  const resolveEntry = (entry: WorkoutLogEntry): ExerciseIdentityResult => {
+  const resolveEntry: ExerciseHistoryProjection["resolveEntry"] = (programId, entry) => {
     const key = identityCacheKey(entry);
-    const cached = identityCache.get(key);
-    if (cached) return cached;
-    const identity = resolveExerciseIdentity(
-      {
+    let identity = identityCache.get(key);
+    if (!identity) {
+      identity = resolveExerciseIdentity({
         kind: "stored-exercise",
         canonicalExerciseId: entry.canonicalExerciseId,
         slotId: entry.exerciseId,
         performedName: entryPerformedName(entry),
-      },
-      context,
-    );
-    identityCache.set(key, identity);
-    return identity;
+      }, context);
+      identityCache.set(key, identity);
+    }
+    if (entry.canonicalExerciseId || identity.specificity !== "unmatched" || !identity.performedName?.trim()) {
+      return identity;
+    }
+    const template = slots.get(JSON.stringify([programId, entry.exerciseId]));
+    return template ? { ...identity, groupKey: template } : identity;
   };
 
   const projected: ProjectedEntry[] = [];
@@ -328,7 +439,7 @@ export function projectExerciseHistory(
     // exercise twice, and the second entry is real recorded work.
     readableEntries(log).forEach(({ entry, entryIndex }) => {
       if (!entryHasHistoryData(entry)) return;
-      const identity = resolveEntry(entry);
+      const identity = resolveEntry(log.programId, entry);
       const versionKey = versionKeyForIdentity(identity);
       projected.push({
         entry,
@@ -445,6 +556,7 @@ export function projectExerciseHistory(
   }
 
   return {
+    resolveEntry,
     rows: projected.map((item) => item.row),
     rowsByFamilyKey,
     rowsByVersionKey,

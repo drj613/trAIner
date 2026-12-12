@@ -158,7 +158,7 @@ export function textOf(value: unknown): string {
  * The name the user logged, when it is text we can read. A non-string reaches
  * `normalizeExerciseName` in the resolver otherwise, which throws.
  */
-export function entryPerformedName(entry: WorkoutLogEntry): string | undefined {
+export function entryPerformedName(entry: Pick<WorkoutLogEntry, "exerciseName">): string | undefined {
   return readableText(entry.exerciseName);
 }
 

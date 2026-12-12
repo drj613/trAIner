@@ -1,10 +1,17 @@
-import type { ProgramDay, ProgramGroup } from "@/lib/programs/types";
+import type { ProgramDay, ProgramExercise, ProgramGroup } from "@/lib/programs/types";
 import type { ExerciseCatalogItem } from "@/lib/catalog/exercises";
+
+export function prescriptionLoad(exercise?: ProgramExercise): string | undefined {
+  const load = exercise?.load?.trim();
+  if (!load) return undefined;
+  return exercise?.unit && /^\d+(?:\.\d+)?$/.test(load) ? `${load} ${exercise.unit}` : load;
+}
 
 export function swapExercise(
   day: ProgramDay,
   targetId: string,
   item: ExerciseCatalogItem,
+  keepLoad = true,
 ): ProgramDay {
   const found = day.sections.some((s) =>
     s.groups.some((g) => g.exercises.some((e) => e.id === targetId))
@@ -23,6 +30,7 @@ export function swapExercise(
             ...ex,
             name: item.name,
             canonicalExerciseId: item.id,
+            load: keepLoad ? ex.load : undefined,
             // explicit even though the spread above already carries it — the volume
             // role is an editorial decision on the slot, not the catalog item, so a
             // swap must never let it silently drop.

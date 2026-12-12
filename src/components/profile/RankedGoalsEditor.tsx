@@ -39,7 +39,7 @@ export function RankedGoalsList({ items }: { items: string[] }) {
   return (
     <ol className="flex flex-col gap-1" style={{ listStyle: "none", margin: 0, padding: 0 }}>
       {items.map((item, i) => (
-        <li key={item} className="flex items-baseline gap-2 text-xs" style={{ color: "var(--fg-2)" }}>
+        <li key={item} className="flex items-baseline gap-2 text-xs [overflow-wrap:anywhere]" style={{ color: "var(--fg-2)" }}>
           <span style={{ color: "var(--fg-3)", fontFamily: "var(--font-mono)" }}>{i + 1}.</span>
           <span>{item}</span>
         </li>
@@ -82,7 +82,7 @@ function SortableGoalRow({
         ⠿
       </button>
       <span style={{ color: "var(--fg-3)", fontFamily: "var(--font-mono)" }}>{rank}.</span>
-      <span className="flex-1" style={{ color: "var(--fg-2)" }}>{text}</span>
+      <span className="flex-1 min-w-0 [overflow-wrap:anywhere]" style={{ color: "var(--fg-2)" }}>{text}</span>
       <button
         type="button"
         aria-label={`Remove ${text}`}
@@ -145,17 +145,23 @@ export function RankedGoalsEditor({
       )}
       <div className="flex gap-1">
         <input
-          className="input flex-1"
-          style={{ fontSize: 12, padding: "3px 7px" }}
+          className="input flex-1 min-w-0"
+          name="goals"
+          aria-label="Training goal"
           value={input}
           placeholder="Add goal…"
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addItem()}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            addItem();
+          }}
         />
         <button
           type="button"
-          className="button"
-          style={{ fontSize: 11, padding: "2px 8px" }}
+          className="button secondary"
+          disabled={!input.trim() || items.includes(input.trim())}
+          style={{ fontSize: 12, padding: "2px 8px" }}
           onClick={addItem}
         >
           Add

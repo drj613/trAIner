@@ -138,6 +138,25 @@ afterEach(async () => {
 });
 
 describe("session persistence — no phantom or duplicate logs", () => {
+  it("keeps a replaced empty exercise out of the live set count without losing its stored entry", async () => {
+    const performedAt = "2026-06-11T15:00:00.000Z";
+    useFakeClock(performedAt);
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const replaced = { exerciseId: "old-slot", exerciseName: "Old Press", sets: [] };
+    await logRepo.save({
+      id: "in-progress", programId: program.id, dayId: "day-1", performedAt,
+      entries: [replaced, { exerciseId: "e1", sets: [{ setNumber: 1, weight: 80, reps: 5 }] }],
+    });
+    renderDay();
+    await screen.findByRole("heading", { level: 1, name: "Push Day" });
+    await waitFor(() => expect(cell("e1", 0)).toHaveValue("80x5"));
+    expect(screen.getByText("1/2 sets")).toBeInTheDocument();
+    await typeIntoCell(user, cell("e1", 1), "85x5");
+    await drainSaves();
+    expect(screen.getByText("2/2 sets")).toBeInTheDocument();
+    expect((await logRepo.get("in-progress"))?.entries[0]).toEqual(replaced);
+  });
+
   it("visiting a day and navigating away writes no log", async () => {
     const view = renderDay();
     await screen.findByRole("heading", { level: 1, name: "Push Day" });
@@ -188,6 +207,22 @@ describe("session persistence — no phantom or duplicate logs", () => {
 });
 
 describe("historical sessions", () => {
+  it("labels stored pounds explicitly when the completed snapshot used kg and the live routine uses lb", async () => {
+    const snapshot = structuredClone(program.days[0]);
+    snapshot.sections[0].groups[0].exercises[0].unit = "kg";
+    await logRepo.save({
+      id: "snapshot", programId: "p1", dayId: "day-1", prescriptionSnapshot: snapshot,
+      performedAt: "2026-06-08T22:00:00.000Z", completedAt: "2026-06-08T23:00:00.000Z",
+      entries: [{ exerciseId: "e1", exerciseName: "Bench Press", sets: [{ setNumber: 1, weight: 135, reps: 5 }] }],
+    });
+    useFakeClock("2026-06-10T16:00:00.000Z");
+    renderDay();
+    await screen.findByText(/Viewing completed session/);
+    expect(cell("e1", 0)).toHaveValue("135lbx5");
+    await drainSaves();
+    expect((await logRepo.get("snapshot"))?.entries[0].sets).toEqual([{ setNumber: 1, weight: 135, reps: 5 }]);
+  });
+
   it("a day completed on an earlier date shows that session's lifts read-only", async () => {
     await logRepo.save({
       id: "old-session",
@@ -217,6 +252,10 @@ describe("historical sessions", () => {
     // …read-only, with the session date surfaced…
     expect(cell("e1", 0)).toHaveAttribute("readonly");
     expect(screen.getByText(/2026-06-08/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /more actions for bench press/i }));
+    expect(screen.getByRole("button", { name: /edit prescription for bench press/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /replace bench press from catalogue/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /history for bench press/i })).toBeEnabled();
     // …and the Finish button reflects the completed state.
     expect(screen.getByRole("button", { name: /completed/i })).toBeDisabled();
 

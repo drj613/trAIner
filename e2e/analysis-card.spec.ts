@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { clearDb, seedDemoIfNeeded } from "./helpers";
+import { clearDb, IMPORT_PROGRAM_JSON, seedDemoIfNeeded } from "./helpers";
 
 // ---------------------------------------------------------------------------
 // Analysis card suite — serial so tests chain (card stays expanded after test 2)
@@ -11,7 +11,7 @@ test.describe("RoutineAnalysisCard", () => {
   let sharedPage: Page;
 
   test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true });
     sharedPage = await ctx.newPage();
 
     // 1. Navigate first so IDB is accessible, then clear + hard reload
@@ -22,7 +22,14 @@ test.describe("RoutineAnalysisCard", () => {
     await sharedPage.waitForTimeout(500);
 
     // 2. Import a program via UI
-    await seedDemoIfNeeded(sharedPage);
+    const fixture = JSON.parse(IMPORT_PROGRAM_JSON);
+    fixture.weeks = 8;
+    fixture.progression = [{ applies: "Squat", rule: "Build reps first." }];
+    fixture.days[0].sections[0].groups[0].exercises[0].tags = {
+      primary: ["quads"], secondary: ["glutes"], incidental: [], modifiers: [],
+    };
+    await seedDemoIfNeeded(sharedPage, JSON.stringify(fixture));
+    await expect(sharedPage.getByText("Progression", { exact: true })).toHaveCount(0);
 
     // 3. Navigate to the programs list and open the first program.
     await sharedPage.goto("programs");
@@ -56,49 +63,31 @@ test.describe("RoutineAnalysisCard", () => {
     await expect(sharedPage.getByRole("button", { name: "View analysis" })).toHaveAttribute("aria-expanded", "false");
     await expect(sharedPage.getByLabel("Routine goal")).not.toBeVisible();
 
-    // Card is collapsed by default — expanded body must NOT be visible yet.
-    // The "MEV" header label only appears inside the expanded VolumeBars panel.
-    await expect(sharedPage.getByText("MEV")).not.toBeVisible();
+    await expect(sharedPage.getByText("Muscle volume")).not.toBeVisible();
   });
 
-  // -------------------------------------------------------------------------
-  // Test 2: Clicking the card header expands the body
-  // -------------------------------------------------------------------------
-
-  test("clicking card header expands the body", async () => {
-    // The header is a <button> containing "Analysis" text (line 230 of RoutineAnalysisCard).
-    // Use name matching to avoid matching DimChip buttons.
-    const headerBtn = sharedPage.getByRole("button", { name: /analysis/i }).first();
-    await headerBtn.click();
-
-    // After expansion the VolumeBars header row shows "MEV", "MAV", "MRV" labels
-    // (line 74 of RoutineAnalysisCard). "MEV" only exists inside the expanded panel.
-    await expect(sharedPage.getByText("MEV (Minimum Effective Volume)")).toBeVisible({ timeout: 5000 });
+  test("shows one takeaway first, with muscle detail one tap away", async () => {
+    await sharedPage.getByRole("button", { name: "View analysis" }).click();
+    const card = sharedPage.locator(".routine-analysis");
+    await expect(card.locator(".ra-takeaway")).toBeVisible();
+    await expect(card.getByText(/Median weighted/)).not.toBeVisible();
+    await card.getByRole("button", { name: /Muscle volume/ }).click();
+    await expect(card.getByText(/Median weighted/)).toBeVisible();
+    await card.locator(".ra-muscle summary").first().click();
+    await expect(card.getByText("Week 1 total").first()).toBeVisible();
+    await card.getByRole("combobox", { name: "Counted exercises" }).selectOption("8");
+    await expect(card.getByText("Week 8 total").first()).toBeVisible();
+    await expect(sharedPage.getByText("Build reps first.")).not.toBeVisible();
+    expect(await sharedPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  // -------------------------------------------------------------------------
-  // Test 3: Clicking a dimension chip switches the active tab
-  // -------------------------------------------------------------------------
-
-  test("clicking balance chip switches to balance tab", async () => {
-    // The DimChip label text is "Balance" (capitalized in source, CSS uppercase is visual only).
-    // Click the chip by role+name to target the button element.
-    const balanceChip = sharedPage.getByRole("button", { name: /balance/i });
-    await balanceChip.click();
-
-    // BalancePanel renders ratio labels like "Push : Pull" (toDisplayAnalysis.ts line 78).
-    // Use exact text to avoid strict-mode violation from multiple matches.
-    await expect(sharedPage.getByText("Push : Pull")).toBeVisible({ timeout: 5000 });
+  test("expanding balance closes the previous breakdown", async () => {
+    await sharedPage.getByRole("button", { name: /^Balance/i }).click();
+    await expect(sharedPage.getByText("Push : Pull", { exact: true })).toBeVisible();
+    await expect(sharedPage.getByText(/Median weighted/)).not.toBeVisible();
   });
-
-  // -------------------------------------------------------------------------
-  // Test 4: Clicking "AI prompt" opens the LLM sheet
-  // -------------------------------------------------------------------------
 
   test('clicking "AI prompt" opens the LLM sheet', async () => {
-    // The card is already expanded from test 2/3.
-    // "AI prompt" button is inside the expanded body (RoutineAnalysisCard line 296–303).
-    // Use first() to pick the button in the analysis footer (chip buttons are also inside).
     const aiPromptBtn = sharedPage.getByRole("button", { name: /ai prompt/i });
     await aiPromptBtn.click();
 
@@ -129,13 +118,12 @@ test.describe("RoutineAnalysisCard", () => {
   // Test 6: Clicking the coverage chip shows the coverage panel
   // -------------------------------------------------------------------------
 
-  test("clicking coverage chip shows coverage panel", async () => {
-    // The card is already expanded. Click the Coverage chip.
+  test("expanding coverage shows patterns and muscles", async () => {
     const coverageChip = sharedPage.getByRole("button", { name: /coverage/i });
     await coverageChip.click();
 
     // CoveragePanel renders a "Movement patterns" section header and a "Trained —" section.
-    await expect(sharedPage.getByText("Movement patterns")).toBeVisible({ timeout: 5000 });
+    await expect(sharedPage.getByText("Movement patterns", { exact: true })).toBeVisible({ timeout: 5000 });
     await expect(sharedPage.getByText(/Trained — \d+ muscle groups?/)).toBeVisible({ timeout: 3000 });
   });
   test("starts a workout directly from the overview", async () => {

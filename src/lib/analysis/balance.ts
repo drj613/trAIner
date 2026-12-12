@@ -2,7 +2,7 @@ import type { ProgramDay } from "@/lib/programs/types";
 import type { BalanceResult, MuscleGroup, Warning } from "./types";
 import { BALANCE_TARGETS, CORE_MOVEMENT_PATTERNS } from "./thresholds";
 import {
-  mapMuscleExpanded,
+  mapMuscleExpanded, muscleLabels,
   getEffectiveSets,
   lookupCatalogExercise,
   classifyMovement,
@@ -53,7 +53,7 @@ export function analyzeBalance(days: ProgramDay[]): BalanceResult {
           // same bucket don't double-count sets. mapMuscleExpanded handles "full body"
           // by expanding it to multiple canonical muscles.
           const creditedBuckets = new Set<string>();
-          for (const label of exercise.tags.primary) {
+          for (const label of muscleLabels(exercise.tags.primary)) {
             const muscles = mapMuscleExpanded(label);
             for (const muscle of muscles) {
               if (upper.includes(muscle) && !creditedBuckets.has("upper")) {

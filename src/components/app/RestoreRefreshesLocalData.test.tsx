@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { deleteDB } from "idb";
 import { LocalDataProvider, useLocalData } from "./LocalDataProvider";
 import { SettingsClient } from "./SettingsClient";
+import { ThemeProvider } from "./ThemeProvider";
 import { exportBackup } from "@/lib/backup/backup";
 import { DB_NAME, resetDbConnection } from "@/lib/storage/appDb";
 import { logRepo } from "@/lib/storage/logRepo";
@@ -132,10 +133,12 @@ function LocalDataProbe() {
 function renderHarness() {
   return render(
     <MemoryRouter>
-      <LocalDataProvider>
-        <LocalDataProbe />
-        <SettingsClient />
-      </LocalDataProvider>
+      <ThemeProvider>
+        <LocalDataProvider>
+          <LocalDataProbe />
+          <SettingsClient />
+        </LocalDataProvider>
+      </ThemeProvider>
     </MemoryRouter>,
   );
 }

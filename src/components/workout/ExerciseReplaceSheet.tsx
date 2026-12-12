@@ -1,151 +1,175 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
+import { useExerciseNormalization } from "@/components/app/ExerciseNormalizationProvider";
 import {
   NestedExerciseList,
   catalogItemForVersion,
   usePickerGroups,
 } from "@/components/catalog/NestedExerciseList";
 import { exerciseCatalog, type ExerciseCatalogItem } from "@/lib/catalog/exercises";
+import { searchCatalogGroups } from "@/lib/catalog/groupCatalog";
+import { toTitleCase } from "@/lib/catalog/normalize";
+import type { ProgramExercise, WorkoutLogDocument } from "@/lib/programs/types";
+import { logRepo } from "@/lib/storage/logRepo";
 import { useVisualViewport } from "@/lib/ui/useVisualViewport";
+import { prescriptionLoad } from "@/lib/workout/exerciseSwap";
+import { lastSetsForSubstitutes, substituteGroups } from "@/lib/workout/substitutes";
+import { useFocusTrap } from "@/lib/workout/useFocusTrap";
+import "./exercise-replace.css";
 
 type Props = {
-  onSelect: (item: ExerciseCatalogItem) => void;
+  exercise?: ProgramExercise;
+  currentLogId?: string | null;
+  hasLoggedWork?: boolean;
+  onSelect: (item: ExerciseCatalogItem, keepLoad?: boolean) => void;
   onClose: () => void;
 };
 
-export function ExerciseReplaceSheet({ onSelect, onClose }: Props) {
+const muscles = [...new Set(exerciseCatalog.flatMap(e => e.muscles.primary))].sort(); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+const allEquipment = new Set(exerciseCatalog.flatMap(e => e.equipment)); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+const equipmentOptions = [...new Set([
+  "dumbbell", "cable", "barbell", "machine", "bodyweight", "kettlebell", ...[...allEquipment].sort(),
+])];
+
+export function ExerciseReplaceSheet({ exercise, currentLogId = null, hasLoggedWork, onSelect, onClose }: Props) {
   const [query, setQuery] = useState("");
-  const [muscleFilter, setMuscleFilter] = useState<string | null>(null);
-  // state resets naturally on each open because the parent mounts/unmounts this component
+  const [equipment, setEquipment] = useState("");
+  const [muscle, setMuscle] = useState("");
   const [selected, setSelected] = useState<ExerciseCatalogItem | null>(null);
+  const [keepLoad, setKeepLoad] = useState(false);
+  const [logs, setLogs] = useState<WorkoutLogDocument[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { height } = useVisualViewport();
+  const trap = useFocusTrap(true);
 
-  const { height: vvHeight, ready: vvReady } = useVisualViewport();
-  const sheetMaxHeight = vvReady && vvHeight !== undefined
-    ? Math.min(vvHeight - 8, vvHeight * 0.92)
-    : undefined;
-
-  const muscles = useMemo(() => {
-    const all = exerciseCatalog.flatMap((e) => e.muscles.primary); // Exact concrete metadata lookup; grouping is intentionally not performed here.
-    return [...new Set(all)].sort();
+  useEffect(() => {
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = overflow; };
   }, []);
 
-  const groups = usePickerGroups(query, muscleFilter);
+  useEffect(() => {
+    let active = true;
+    logRepo.list().then(result => {
+      if (active) setLogs(result);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const { context, resolve } = useExerciseNormalization();
+  const target = useMemo(() => exercise && resolve({
+    kind: "stored-exercise",
+    slotId: exercise.id,
+    canonicalExerciseId: exercise.canonicalExerciseId,
+    performedName: exercise.name,
+  }), [exercise, resolve]);
+  const lastSets = useMemo(
+    () => lastSetsForSubstitutes(logs ?? [], context, currentLogId),
+    [logs, context, currentLogId],
+  );
+  const allGroups = usePickerGroups("", muscle || null);
+  const alternatives = useMemo(() => {
+    const item = target?.concreteExerciseId ? context.catalogById.get(target.concreteExerciseId) : undefined;
+    const primary = item?.muscles.primary ?? exercise?.tags?.primary ?? [];
+    return substituteGroups(allGroups, target, primary, equipment, lastSets);
+  }, [target, context, exercise, allGroups, equipment, lastSets]);
+  const results = useMemo(() => searchCatalogGroups(alternatives, query), [alternatives, query]);
   const selectedIds = useMemo(() => new Set(selected ? [selected.id] : []), [selected]);
 
-  // The replacement is the concrete item that was chosen, held as chosen — not
-  // looked up again by id, and never a family.
+  function choose(item: ExerciseCatalogItem | null) {
+    setSelected(item);
+    setKeepLoad(false);
+  }
+
+  const load = prescriptionLoad(exercise);
   function handleConfirm() {
-    if (selected) onSelect(selected);
+    if (!selected || hasLoggedWork) return;
+    if (load) onSelect(selected, keepLoad);
+    else onSelect(selected);
   }
 
   return (
-    <>
-      <div
-        className="fixed inset-0 z-40"
-        style={{ background: "rgba(0,0,0,0.4)" }}
-        onClick={onClose}
-      />
-      <div
-        className="fixed bottom-0 left-0 right-0 z-50 flex flex-col"
-        style={{
-          maxHeight: sheetMaxHeight ?? "70dvh",
-          background: "var(--bg-1)",
-          borderTop: "1px solid var(--line)",
-          borderRadius: "12px 12px 0 0",
-        }}
+    <div className="swap-overlay">
+      <div className="swap-backdrop" onClick={onClose} />
+      <section
+        ref={trap}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="swap-heading"
+        className="swap-sheet"
+        style={{ maxHeight: height && height * .92 }}
+        onKeyDown={event => { if (event.key === "Escape") onClose(); }}
       >
-        {/* Header */}
-        <div className="flex items-center gap-2 px-4 pt-4 pb-2 shrink-0">
-          <span className="tx-up flex-1">Replace with…</span>
-          <button type="button" onClick={onClose} className="p-1 muted">
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Search */}
-        <div className="px-4 pb-2 shrink-0">
-          <div
-            className="flex items-center gap-2 rounded px-3 py-2"
-            style={{ background: "var(--bg-2)", border: "1px solid var(--line)" }}
-          >
-            <Search size={14} style={{ color: "var(--fg-3)" }} />
-            <input
-              className="flex-1 bg-transparent outline-none text-sm"
-              placeholder="Search exercises…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoFocus
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery("")}>
-                <X size={12} style={{ color: "var(--fg-3)" }} />
-              </button>
-            )}
+        <header>
+          <div>
+            <h2 id="swap-heading">Find a substitute</h2>
+            {exercise && <p>{toTitleCase(exercise.name)}</p>}
           </div>
+          <button type="button" onClick={onClose} className="btn ghost app-icon-button" aria-label="Close substitutes">
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+        <div className="swap-search">
+          <Search size={18} aria-hidden />
+          <input
+            aria-label="Search exercises"
+            placeholder="Search exercises…"
+            value={query}
+            onChange={e => { setQuery(e.target.value); choose(null); }}
+          />
+          {query && (
+            <button type="button" className="btn ghost app-icon-button" aria-label="Clear search"
+              onClick={() => { setQuery(""); choose(null); }}>
+              <X size={16} aria-hidden />
+            </button>
+          )}
         </div>
-
-        {/* Muscle filter chips */}
-        <div className="px-4 pb-2 overflow-x-auto flex gap-1.5 shrink-0">
-          <FilterChip label="all" active={!muscleFilter} onClick={() => setMuscleFilter(null)} />
-          {muscles.slice(0, 12).map((m) => (
-            <FilterChip
-              key={m}
-              label={m}
-              active={muscleFilter === m}
-              onClick={() => setMuscleFilter(muscleFilter === m ? null : m)}
-            />
-          ))}
+        <div className="swap-filters">
+          <select aria-label="Available equipment" value={equipment}
+            onChange={e => { setEquipment(e.target.value); choose(null); }}>
+            <option value="">Any equipment</option>
+            {equipmentOptions.map(value => <option key={value} value={value}>{toTitleCase(value)}</option>)}
+          </select>
+          <select aria-label="Primary muscle" value={muscle}
+            onChange={e => { setMuscle(e.target.value); choose(null); }}>
+            <option value="">All muscles</option>
+            {muscles.map(value => <option key={value} value={value}>{toTitleCase(value)}</option>)}
+          </select>
         </div>
-
-        {/* Exercise list */}
-        <div className="flex-1 overflow-y-auto px-4 pb-2">
+        <div className="swap-results" key={JSON.stringify([query, equipment, muscle])}>
+          {failed && <p role="status">Couldn’t load past sets. You can still browse exercises.</p>}
           <NestedExerciseList
-            groups={groups}
+            groups={results}
             selectedIds={selectedIds}
             mark="radio"
-            onSelectVersion={(version) => setSelected(catalogItemForVersion(version))}
+            expandedMovementId={!query.trim() ? target?.movementId : undefined}
+            lastSetsById={lastSets}
+            onSelectVersion={version => choose(catalogItemForVersion(version))}
           />
         </div>
-
-        {/* Footer */}
-        <div className="px-4 py-3 shrink-0" style={{ borderTop: "1px solid var(--line)" }}>
-          <button
-            type="button"
-            className="button w-full justify-center"
-            disabled={!selected}
-            onClick={handleConfirm}
-          >
-            {selected ? "Replace exercise" : "Select an exercise"}
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function FilterChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors"
-      style={{
-        background: active ? "var(--accent-soft)" : "var(--bg-2)",
-        borderColor: active ? "var(--accent)" : "var(--line)",
-        color: active ? "var(--accent)" : "var(--fg-2)",
-      }}
-    >
-      {label}
-    </button>
+        <footer>
+          {hasLoggedWork ? (
+            <p role="status">This exercise already has sets or notes. To keep its history accurate, only exercises without entries can be replaced.</p>
+          ) : (
+            <>
+              {selected && <strong>{toTitleCase(selected.name)}</strong>}
+              {selected && load && (
+                <label>
+                  <input type="checkbox" checked={keepLoad} onChange={e => setKeepLoad(e.target.checked)} />
+                  Keep the original load ({load})
+                </label>
+              )}
+              <button type="button" className="button w-full justify-center" disabled={!selected} onClick={handleConfirm}>
+                {selected ? "Replace exercise" : "Select an exercise"}
+              </button>
+            </>
+          )}
+        </footer>
+      </section>
+    </div>
   );
 }

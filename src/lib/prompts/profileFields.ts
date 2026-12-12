@@ -13,6 +13,10 @@ export type ProfileField = {
 
 const join = (values: string[] | undefined): string => (values ?? []).join(", ");
 
+export function profileInjuries(profile: ProfileDocument): string[] {
+  return profile.injuries?.length ? profile.injuries : profile.constraints;
+}
+
 export const PROFILE_FIELDS: ProfileField[] = [
   {
     key: "basics",
@@ -101,15 +105,15 @@ export const PROFILE_FIELDS: ProfileField[] = [
     label: "Injuries",
     group: "constraints",
     important: true,
-    hasData: (p) => (p.injuries?.length ? p.injuries : p.constraints).length > 0,
+    hasData: (p) => profileInjuries(p).length > 0,
     render: (p) => {
-      const items = p.injuries?.length ? p.injuries : p.constraints;
+      const items = profileInjuries(p);
       return items.length ? items.map((i) => `- ${i}`).join("\n") : null;
     },
   },
 ];
 
-const HARD_CONSTRAINT_DIRECTIVE =
+export const INJURY_PRECAUTIONS =
   "Treat listed injuries as precaution flags. Ask about known aggravating movements when needed. Do not knowingly program a reported aggravating movement; provide a pain-free substitution that preserves the intended pattern or stimulus, and note the swap.";
 
 export function buildProfileFieldsBlock(
@@ -125,22 +129,22 @@ export function buildProfileFieldsBlock(
 }
 
 export function buildConstraintsFieldsBlock(
-  profile: ProfileDocument,
+  profile: ProfileDocument | undefined,
   enabled: Set<string>,
   extraInjuries: string[] = [],
 ): string {
   const chunks = PROFILE_FIELDS.filter(
     (f) => f.group === "constraints" && enabled.has(f.key),
   )
-    .map((f) => f.render(profile))
+    .map((f) => profile && f.render(profile))
     .filter((c): c is string => Boolean(c));
-  const extra = extraInjuries
+  const extra = (enabled.has("injuries") ? extraInjuries : [])
     .map((i) => i.trim())
     .filter(Boolean)
     .map((i) => `- ${i}`);
   const all = [...chunks, ...extra];
   if (!all.length) return "";
-  return ["## Injuries & constraints", HARD_CONSTRAINT_DIRECTIVE, ...all].join("\n");
+  return ["## Injuries & constraints", INJURY_PRECAUTIONS, ...all].join("\n");
 }
 
 export function missingImportantFields(

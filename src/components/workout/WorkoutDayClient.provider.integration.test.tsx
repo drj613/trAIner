@@ -5,7 +5,7 @@
  * a "Loading…" paragraph — the page collapses, scroll jumps to the top, and
  * every row remounts. In-place saves (saveProgram) must keep the tree mounted.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { deleteDB } from "idb";
@@ -13,6 +13,7 @@ import { LocalDataProvider } from "@/components/app/LocalDataProvider";
 import { ExerciseNormalizationProvider } from "@/components/app/ExerciseNormalizationProvider";
 import { WorkoutDayClient } from "./WorkoutDayClient";
 import { programRepo } from "@/lib/storage/programRepo";
+import { logRepo } from "@/lib/storage/logRepo";
 import { DB_NAME, resetDbConnection } from "@/lib/storage/appDb";
 import type { ProgramDay, ProgramDocument } from "@/lib/programs/types";
 
@@ -68,6 +69,30 @@ function renderDay() {
 }
 
 describe("WorkoutDayClient unit toggle (real provider)", () => {
+  it("flushes pounds on page hide while the kg prescription is still reloading", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderDay();
+    await screen.findByRole("heading", { level: 1, name: "Push Day" });
+    const cell = document.getElementById("cell-e1-0")!;
+    await user.type(cell, "135x8");
+    const reload = jest.spyOn(logRepo, "listForDay").mockImplementation(() => new Promise(() => {}));
+    const save = jest.spyOn(logRepo, "save");
+    try {
+      await user.click(screen.getByRole("button", { name: /more actions for bench press/i }));
+      await user.click(screen.getByRole("button", { name: /weight unit lb — switch to kg/i }));
+      await waitFor(() => expect(reload).toHaveBeenCalled());
+      save.mockClear();
+      fireEvent(window, new Event("pagehide"));
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      expect(save.mock.calls[0][0].entries[0].sets).toEqual([{ setNumber: 1, weight: 135, reps: 8 }]);
+      await save.mock.results[0].value;
+    } finally {
+      unmount();
+      reload.mockRestore();
+      save.mockRestore();
+    }
+  });
+
   it("persists the unit without unmounting the view", async () => {
     renderDay();
     const heading = await screen.findByRole("heading", { level: 1, name: "Push Day" });

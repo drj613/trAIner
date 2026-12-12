@@ -1,0 +1,127 @@
+.routine-analysis {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--iris-shadow, none);
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
+}
+.routine-analysis :is(.ra-toggle, .ra-row, .ra-link) {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r);
+}
+.routine-analysis :is(.ra-toggle, .ra-row, .ra-link):active { background: var(--bg-2); }
+.routine-analysis :is(.ra-toggle, .ra-footer, .ra-takeaway) { padding: 12px 14px; }
+.ra-title, .ra-row, .ra-control, .ra-pair, .ra-link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.routine-analysis strong { color: var(--fg); font-weight: 640; }
+.routine-analysis b, .ra-score, .ra-volume-row > span:last-of-type {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.routine-analysis small, .ra-caption {
+  display: block;
+  font-size: 12.5px;
+  color: var(--fg-3);
+  font-weight: 450;
+}
+.ra-title { font-size: 15px; }
+.ra-title small { display: inline; }
+.ra-title svg:first-child, .ra-link { color: var(--accent); }
+.ra-score {
+  margin-left: auto;
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+  padding: 3px 8px;
+  color: var(--fg-2);
+}
+.routine-analysis svg { flex: none; }
+.ra-title svg:last-child, .ra-row svg { color: var(--fg-3); }
+.ra-toggle[aria-expanded="true"] .ra-title svg:last-child,
+.ra-row[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ra-summary { display: block; margin-top: 8px; }
+.ra-summary > span { display: flex; gap: 4px 18px; flex-wrap: wrap; font-weight: 550; }
+.ra-summary b { font-size: 15px; color: var(--accent); }
+.ra-takeaway { background: var(--accent-soft); color: var(--fg-2); }
+.ra-takeaway p { margin-top: 3px; font-size: 13px; }
+.ra-link { justify-content: space-between; font-weight: 600; font-size: 13px; padding: 6px 0; }
+.ra-takeaway:has(.ra-link) { padding-bottom: 4px; }
+.ra-section, .ra-footer { border-top: 1px solid var(--line); }
+.ra-row { padding: 10px 14px; }
+.ra-row > span:first-child { flex: 1; }
+.ra-row > b { color: var(--fg-2); font-weight: 500; }
+.ra-row[aria-expanded="true"] strong { color: var(--accent); }
+.ra-panel, .ra-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px 14px;
+  gap: 8px;
+  color: var(--fg-2);
+  font-size: 13px;
+}
+.ra-panel { background: var(--bg-2); }
+.ra-control { font-weight: 600; font-size: 13px; }
+.ra-control .input { flex: 1; min-width: 0; font-size: 16px; max-width: 100%; }
+.ra-panel .ra-control .input { background-color: var(--bg-1); }
+.ra-volume-row, .ra-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 78px;
+  gap: 0 6px;
+  align-items: baseline;
+  text-align: right;
+}
+.ra-volume-row > :first-child, .ra-week > :first-child { text-align: left; }
+.ra-volume-row small { grid-column: 1 / -1; text-align: left; }
+.ra-panel .ra-caution { color: var(--warn); }
+.ra-week { grid-template-columns: 56px minmax(0, 1fr) 36px; align-items: center; }
+.ra-track, .ra-track > span { display: block; height: 7px; border-radius: var(--r-sm); background: var(--line); }
+.ra-track > span { background: var(--accent); }
+.ra-pair { justify-content: space-between; }
+.ra-pair span:last-child { text-align: right; }
+.ra-pair, .ra-workout { border-top: 1px solid var(--line); padding-top: 4px; }
+.routine-progression { color: var(--fg-2); font-size: 14px; }
+.routine-progression summary { font-weight: 600; cursor: pointer; padding: 12px 4px; min-height: 44px; }
+.routine-progression strong { display: block; color: var(--fg); }
+.routine-progression p { margin: 0 4px 12px; overflow-wrap: anywhere; }
+.ra-muscle { border-top: 1px solid var(--line); }
+.ra-muscle summary { min-height: 44px; cursor: pointer; padding-block: 10px; list-style: none; }
+.ra-muscle summary::-webkit-details-marker { display: none; }
+.ra-muscle summary svg { display: inline; }
+.ra-muscle[open] summary svg { transform: rotate(180deg); }
+.ra-sources { display: grid; gap: 8px; padding: 10px; background: var(--bg-1); border-radius: var(--r); }
+.routine-weeks {
+  display: flex;
+  position: relative;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.routine-weeks button {
+  flex: 1 0 44px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--fg-2);
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.routine-weeks button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: var(--accent-soft);
+}
+.ra-control .input { height: 44px; }
+.routine-overview .page-header-action,
+.routine-overview .page-header-action .button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

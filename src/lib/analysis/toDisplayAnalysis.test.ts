@@ -17,7 +17,7 @@ const makeResult = (): AnalysisResult => ({
     landmarks: { mv: 3, mev: 5, mavLow: 6, mavHigh: 16, mrv: 24 },
   }],
   sessions: [{
-    dayId: "d1", dayTitle: "Mon · Upper A",
+    dayId: "d1", weekNumber: 1, unmappedExercises: [], dayTitle: "Mon · Upper A",
     exerciseCount: 7, totalSets: 22, workingSets: 18, estimatedMinutes: 56,
     muscleSetCounts: {},
     warnings: [],

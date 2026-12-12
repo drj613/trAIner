@@ -126,8 +126,12 @@ test.describe("Routine import review and editing", () => {
     await page.getByRole("button", { name: /save program/i }).click();
     await expect(page).toHaveURL(/\/programs\/[^/]+$/);
     await expect(page.getByRole("heading", { name: "Eight Week Review Fixture", exact: true })).toBeVisible();
+    const progression = page.getByText("Progression", { exact: true });
+    await expect(page.getByText(/Add 2\.5 kg after all reps are completed/i)).not.toBeVisible();
+    await progression.click();
     await expect(page.getByText(/Add 2\.5 kg after all reps are completed/i)).toBeVisible();
     await page.reload();
+    await progression.click();
     await expect(page.getByText("Add 2.5 kg after all reps are completed.")).toBeVisible();
 
     await openWorkout(page, 1, "Lower A");

@@ -315,7 +315,7 @@ function GroupCard({
       </div>
 
       {allCustom ? (
-        <p className="text-xs muted">Imported as custom — no history tracking.</p>
+        <p className="text-xs muted">Keep this name and track sets within the routine.</p>
       ) : (
         <>
           {isVersionChoice && (

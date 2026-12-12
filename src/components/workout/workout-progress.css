@@ -1,0 +1,141 @@
+.history-modes,
+.rep-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.history-modes {
+  margin-bottom: 14px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg, 10px);
+  background: var(--bg-2);
+}
+.history-modes button,
+.rep-options :is(button, input) {
+  min-width: 0;
+  min-height: 44px;
+  border-radius: var(--r, 7px);
+  color: var(--fg-2);
+  font-size: 13px;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+:is(.history-modes, .rep-options) [aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.version-panels,
+.session-diary {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.version-panel,
+.diary-session {
+  background: var(--bg-1);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg, 10px);
+  overflow-wrap: anywhere;
+}
+.version-panel { display: grid; gap: 6px; padding: 13px; }
+.version-title { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.version-line,
+.rep-result,
+.session-comparison details > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 6px;
+  font-size: 13px;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.rep-records {
+  margin: 4px 0;
+  border-block: 1px solid var(--line);
+  padding-block: 10px;
+  display: grid;
+  gap: 7px;
+}
+.rep-records h3,
+.session-comparison h3,
+.session-diary h2 { font-size: 14px; font-weight: 600; }
+.rep-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rep-options button:not([aria-pressed="true"]),
+.rep-options input { background: var(--bg-2); border-color: var(--line); }
+.rep-options input {
+  cursor: text;
+  color: var(--fg);
+  border-color: var(--line-2);
+  font: 16px var(--font-mono);
+  text-align: center;
+}
+.rep-options input::placeholder { color: var(--fg-3); font: 13px var(--font-ui); }
+.rep-options input:not(:placeholder-shown) { border-color: var(--accent); }
+.rep-result { min-height: 24px; }
+.rep-result strong { color: var(--accent); font: 650 16px var(--font-mono); }
+.session-diary h2 { margin-bottom: 7px; color: var(--fg-2); }
+.diary-session + .diary-session { margin-top: 7px; }
+.diary-session button,
+.session-comparison summary {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 14px;
+  color: var(--fg);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.diary-session button span,
+.session-comparison summary span { display: grid; gap: 3px; }
+.diary-session button strong { font-weight: 620; font-size: 15px; }
+.diary-session svg,
+.session-comparison svg { flex: none; color: var(--accent); }
+.diary-session [aria-expanded="true"] svg,
+.session-comparison details[open] svg { transform: rotate(180deg); }
+.diary-status,
+.diary-routine { color: var(--fg-3); font-size: 13px; }
+.diary-body { padding: 0 12px 12px; }
+.diary-exercise { border-top: 1px solid var(--line); padding-top: 9px; }
+.diary-exercise + .diary-exercise { margin-top: 10px; }
+.diary-body p { white-space: pre-wrap; margin: 5px 0; font-size: 13px; color: var(--fg-2); }
+.diary-sets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.diary-sets span {
+  background: var(--bg-2);
+  padding: 5px 7px;
+  font: 560 14px var(--font-mono);
+  border-radius: var(--r-sm, 5px);
+}
+
+.wk-summary-sheet { max-height: 95dvh; overflow: auto; overscroll-behavior: contain; }
+.wk-summary .wk-summary-actions { flex-wrap: wrap; }
+.wk .wk-summary .wk-btn { min-height: 44px; padding-inline: 10px; }
+.session-comparison { margin-bottom: 16px; }
+.session-comparison h3 { margin-bottom: 6px; color: var(--fg-2); }
+.session-comparison details {
+  padding: 0 10px;
+  background: var(--bg-2);
+  border-radius: var(--r);
+  overflow-wrap: anywhere;
+}
+.session-comparison details + details { margin-top: 5px; }
+.session-comparison summary { padding-inline: 0; list-style: none; }
+.session-comparison summary::-webkit-details-marker { display: none; }
+.session-comparison summary strong { color: var(--accent); font-weight: 630; }
+.session-comparison details > div { padding-bottom: 7px; }
+.session-comparison b { font: 600 14px var(--font-mono); color: var(--fg); }

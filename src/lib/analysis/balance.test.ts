@@ -42,6 +42,28 @@ function makeDay(
 }
 
 describe("analyzeBalance", () => {
+  it("uses the shipped squat and row movements before generic push and pull tags", () => {
+    const day = makeDay([
+      { id: "s", name: "Squat", canonicalExerciseId: "barbell-squat", sets: 4, primary: ["quads", "glutes"] },
+      { id: "b", name: "Bench", canonicalExerciseId: "barbell-bench-press", sets: 3, primary: ["chest"] },
+      { id: "r", name: "Row", canonicalExerciseId: "row--dumbbell", sets: 2, primary: ["lats"] },
+    ]);
+    const result = analyzeBalance([day]);
+    expect(result.pushPullRatio).toBe(3 / 2);
+    expect(result.movementPatternsCovered.sort()).toEqual(["horizontal_pull", "horizontal_push", "squat"]);
+  });
+
+  it("excludes lower-body pushes and pulls from the upper-body ratio even without a movement ID", () => {
+    const day = makeDay([
+      { id: "h", name: "Hip thrust", canonicalExerciseId: "barbell-hip-thrust", sets: 3, primary: ["glutes"] },
+      { id: "d", name: "RDL", canonicalExerciseId: "romanian-deadlift", sets: 3, primary: ["hamstrings"] },
+      { id: "l", name: "Lunge", canonicalExerciseId: "barbell-lunge", sets: 3, primary: ["quads", "glutes"] },
+    ]);
+    const result = analyzeBalance([day]);
+    expect(result.pushPullRatio).toBeNull();
+    expect(result.movementPatternsCovered).toEqual(["hip_hinge"]);
+  });
+
   it("computes quad:ham ratio for balanced program (lower body present)", () => {
     const result = analyzeBalance(balancedProgram.days);
     // balancedProgram has quads (4+3=7 sets) and hamstrings (3+3=6 sets)

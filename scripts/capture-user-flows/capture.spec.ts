@@ -158,8 +158,8 @@ for (const variant of variants) {
       await go("profile", "Alex Morgan");
       await expect(page.getByText("Alex Morgan", { exact: true })).toBeVisible();
       await shot("profile", "Profile", "Filled fictional profile, training heatmap and bodyweight history");
-      await go("prompts", "Prompts");
-      await shot("prompts", "Prompts", "Coach prompt with saved profile available");
+      await go("prompts", "Prompt Studio");
+      await shot("prompts", "Prompt Studio", "Coach prompt with saved profile available");
       await go("programs", "Routines");
       await expect(page.getByText("Everyday Strength", { exact: true }).first()).toBeVisible();
       await shot("routines", "Routines", "Imported draft four-week, three-day routine with historical logs");

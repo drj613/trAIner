@@ -53,9 +53,61 @@ describe("ImportClient file input", () => {
     mockUserExerciseList.mockClear().mockResolvedValue([]);
   });
 
+  it("offers Prompt Studio only while the import is empty", () => {
+    render(<MemoryRouter basename="/trAIner" initialEntries={["/trAIner/import"]}><ImportClient /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: /prompt studio/i })).toHaveAttribute("href", "/trAIner/prompts");
+    const editor = screen.getByLabelText("Routine JSON");
+    fireEvent.change(editor, { target: { value: routineText } });
+    expect(screen.queryByRole("link", { name: /prompt studio/i })).not.toBeInTheDocument();
+    fireEvent.change(editor, { target: { value: "" } });
+    expect(screen.getByRole("link", { name: /prompt studio/i })).toBeInTheDocument();
+  });
+
+  it("drops the old file name and file errors as soon as the source is edited", async () => {
+    render(<ImportClient />, { wrapper: MemoryRouter });
+    const editor = screen.getByLabelText("Routine JSON");
+    chooseFile(selectedFile(routineText));
+    expect(await screen.findByText("Loaded routine.json")).toHaveAttribute("role", "status");
+    fireEvent.change(editor, { target: { value: "{}" } });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    chooseFile({ ...selectedFile("large"), size: 5 * 1024 * 1024 + 1 } as File);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/5 MB/i);
+    fireEvent.change(editor, { target: { value: routineText } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("offers the same recovery prompt for manual copying if clipboard access fails, then clears feedback on edit", async () => {
+    const user = userEvent.setup();
+    const copy = jest.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("Permission denied"));
+    try {
+      render(<ImportClient />, { wrapper: MemoryRouter });
+      const editor = screen.getByLabelText("Routine JSON");
+      fireEvent.change(editor, { target: { value: "{" } });
+      await user.click(screen.getByRole("button", { name: "Validate →" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/unclosed structure/);
+      expect(editor).toBeInvalid();
+      const copyButton = screen.getByRole("button", { name: /copy recovery prompt/i });
+      await user.click(copyButton);
+      expect(screen.getByRole("status")).toHaveTextContent(/clipboard unavailable/i);
+      const fallback = screen.getByRole("textbox", { name: /recovery prompt/i });
+      expect(fallback).toHaveValue(copy.mock.calls[0][0]);
+      expect(fallback).toHaveAttribute("readonly");
+      expect(editor).toHaveValue("{");
+      await user.click(copyButton);
+      expect(screen.getByRole("status")).toHaveTextContent(/copied/i);
+      expect(screen.queryByRole("textbox", { name: /recovery prompt/i })).not.toBeInTheDocument();
+      fireEvent.change(editor, { target: { value: routineText } });
+      expect(editor).toBeValid();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    } finally {
+      copy.mockRestore();
+    }
+  });
+
   it("loads a file without validating or saving, then follows the existing Save path", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     chooseFile(selectedFile(routineText));
 
     const textarea = screen.getByRole("textbox", { name: /routine json/i });
@@ -102,7 +154,7 @@ describe("ImportClient file input", () => {
     let finishFirst!: (text: string) => void;
     const first = { name: "first.json", size: 1, text: jest.fn(() => new Promise<string>((resolve) => { finishFirst = resolve; })) } as unknown as File;
     const second = selectedFile("second text", "second.json");
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     const input = screen.getByLabelText("Choose JSON file") as HTMLInputElement;
 
     chooseFile(first);
@@ -121,8 +173,8 @@ describe("ImportClient file input", () => {
 
   it("saves the same prescription from pasted and selected text regardless of filename", async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<ImportClient />);
-    fireEvent.change(screen.getByPlaceholderText('{ "program_name": "...", "days": [...] }'), { target: { value: routineText } });
+    const { unmount } = render(<ImportClient />, { wrapper: MemoryRouter });
+    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: routineText } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     expect(await screen.findByRole("heading", { name: "Confirm import" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Save program/ }));
@@ -131,7 +183,7 @@ describe("ImportClient file input", () => {
     unmount();
 
     mockSaveProgram.mockClear();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     chooseFile(selectedFile(routineText, "different-name.json"));
     await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue(routineText));
     await user.click(screen.getByRole("button", { name: "Validate →" }));
@@ -160,7 +212,7 @@ describe("ImportClient file input", () => {
 
   it("keeps parser error guidance source-neutral for a selected file", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     chooseFile(selectedFile("{"));
     await waitFor(() => expect(screen.getByText("Loaded routine.json")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Validate →" }));
@@ -172,7 +224,7 @@ describe("ImportClient file input", () => {
 
   it("clears an old parse error after loading and displays the filename as text", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     fireEvent.change(screen.getByRole("textbox", { name: /routine json/i }), { target: { value: "{" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     expect(await screen.findByText(/provided JSON ends/)).toBeInTheDocument();
@@ -190,7 +242,7 @@ describe("ImportClient file input", () => {
       program_name: "File squat",
       days: [{ day: 1, title: "Lower", sections: [{ type: "strength", name: "Main", groups: [{ type: "single", exercises: [{ name: "Back Squat", sets: 3, reps: "5" }] }] }] }],
     });
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     chooseFile(selectedFile(backSquatJson));
     await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue(backSquatJson));
     await user.click(screen.getByRole("button", { name: "Validate →" }));
@@ -214,7 +266,7 @@ describe("ImportClient file input", () => {
 
   it("reuses the saved program ID when the same file contents are retried", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     const file = selectedFile(routineText);
     chooseFile(file);
     await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue(routineText));

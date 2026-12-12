@@ -12,6 +12,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { deleteDB } from "idb";
+import { MemoryRouter } from "react-router-dom";
 import { ImportClient } from "./ImportClient";
 import { collectNamed } from "@/lib/import/resolution.testFixtures";
 import fixture from "@/lib/import/__fixtures__/eight-back-squats.json";
@@ -154,7 +155,7 @@ async function pasteAndValidate(
 
 async function chooseVersion(optionId: string, json = JSON.stringify(fixture)) {
   const user = userEvent.setup();
-  render(<ImportClient />);
+  render(<ImportClient />, { wrapper: MemoryRouter });
   await user.selectOptions(await pasteAndValidate(user, json), optionId);
   return user;
 }
@@ -175,7 +176,7 @@ function savedProgram(): ProgramDocument {
 describe("ImportClient: import choices are local by default", () => {
   it("counts catalog matches that did not need a resolution decision", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     fireEvent.change(screen.getByRole("textbox"), { target: { value: fourWeekJson.replace("Back Squat", "High Bar Back Squat") } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     expect(await screen.findByRole("heading", { name: "Confirm import" })).toBeInTheDocument();
@@ -198,7 +199,7 @@ describe("ImportClient: import choices are local by default", () => {
 
   it("describes a custom choice as keeping its name without a catalog link", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     await pasteAndValidate(user, fourWeekJson);
     await user.click(screen.getByRole("button", { name: /keep as custom/i }));
     await user.click(screen.getByRole("button", { name: /review import/i }));
@@ -452,7 +453,7 @@ describe("ImportClient: a decision that reaches no exercise", () => {
 describe("ImportClient: a Remember tick that could never take effect", () => {
   it("refuses it in words, and stores nothing, for a name that offers a choice", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: alternativeNameJson },
     });

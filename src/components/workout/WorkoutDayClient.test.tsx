@@ -443,19 +443,15 @@ describe("WorkoutDayClient progression display", () => {
     expect(screen.queryByText("Progression")).not.toBeInTheDocument();
   });
 
-  it("renders each applies/rule entry when the program has progression", async () => {
+  it("keeps progression rules off the logging screen", async () => {
     (twoDay as { progression?: unknown }).progression = [
-      { applies: "Primary compounds", rule: "Add 2.5-5% load when top set hits RPE8 for all reps." },
-      { applies: "Hypertrophy accessories", rule: "Double progression: add reps, then +5-10% load and reset." },
+      { applies: "Primary compounds", rule: "Add load after all sets reach the top of the range." },
     ];
     try {
       renderOnDay("day-1");
       await screen.findByRole("heading", { level: 1, name: "Push Day" });
-      expect(await screen.findByText("Progression")).toBeInTheDocument();
-      expect(screen.getByText(/Primary compounds/)).toBeInTheDocument();
-      expect(screen.getByText(/Add 2\.5-5% load when top set hits RPE8 for all reps\./)).toBeInTheDocument();
-      expect(screen.getByText(/Hypertrophy accessories/)).toBeInTheDocument();
-      expect(screen.getByText(/Double progression: add reps, then \+5-10% load and reset\./)).toBeInTheDocument();
+      expect(screen.queryByText("Progression")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Primary compounds|Add load after/)).not.toBeInTheDocument();
     } finally {
       delete (twoDay as { progression?: unknown }).progression;
     }
@@ -463,6 +459,19 @@ describe("WorkoutDayClient progression display", () => {
 });
 
 describe("WorkoutDayClient history button after exercise change", () => {
+  it("opens from the exercise name and lets a failed read retry without leaving the workout", async () => {
+    listMock.mockRejectedValueOnce(new Error("temporarily unavailable"));
+    const user = userEvent.setup();
+    renderOnDay("day-1");
+    const trigger = await screen.findByRole("button", { name: "History for Bench Press" });
+    await user.click(screen.getByText("Bench Press"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load past sessions");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No history yet for this exercise.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close history" }));
+    expect(trigger).toHaveFocus();
+  });
+
   it("history dialog shows entries matching the slot's current canonical id", async () => {
     // Two logs: one under the old slot id, one under a different slot but same canonical id.
     // History reads all logs (logRepo.list) so an exercise's sessions follow it across routines.

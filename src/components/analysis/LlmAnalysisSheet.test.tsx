@@ -11,10 +11,10 @@ const mockAnalysis = {
   },
   fingerprint: { primary: "Hypertrophy", secondary: "Strength", label: "Hypertrophy-focused", confidence: 0.88 },
   dimensions: [],
-  muscles: [{ group: "Chest", sets: 6.5, mev: 6, mavLo: 6, mavHi: 16, mrv: 24, status: "green" as const }],
+  muscles: [{ muscle: "chest" as const, group: "Chest", sets: 6.5, mev: 6, mavLo: 6, mavHi: 16, mrv: 24, status: "green" as const }],
   ratios: [],
   patterns: { covered: [], missing: [] },
-  sessions: [{ day: "Mon", exercises: 7, sets: 22, workingSets: 18, durationMin: 56, status: "good" as const }],
+  sessions: [{ dayId: "d1", weekNumber: 1, unmappedExercises: [], directSets: [], day: "Mon", exercises: 7, sets: 22, workingSets: 18, durationMin: 56, status: "good" as const }],
   warnings: [],
   strengths: [],
 };

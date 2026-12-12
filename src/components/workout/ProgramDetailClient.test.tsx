@@ -219,7 +219,10 @@ describe("ProgramDetailClient progression display", () => {
     });
     renderDetail();
     await screen.findByText("Push Day");
-    expect(await screen.findByText("Progression")).toBeInTheDocument();
+    const toggle = await screen.findByText("Progression");
+    expect(toggle.parentElement).not.toHaveAttribute("open");
+    fireEvent.click(toggle);
+    expect(toggle.parentElement).toHaveAttribute("open");
     expect(screen.getByText(/Primary compounds/)).toBeInTheDocument();
     expect(screen.getByText(/Add 2\.5-5% load when top set hits RPE8 for all reps\./)).toBeInTheDocument();
     expect(screen.getByText(/Hypertrophy accessories/)).toBeInTheDocument();

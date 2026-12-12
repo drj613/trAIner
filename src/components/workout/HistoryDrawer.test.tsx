@@ -63,6 +63,15 @@ function renderDrawer(props: Partial<React.ComponentProps<typeof HistoryDrawer>>
 }
 
 describe("HistoryDrawer — family-wide Today history", () => {
+  it("steps back from a correction without dismissing history on Escape", async () => {
+    const onClose = jest.fn();
+    const onCloseCorrection = jest.fn();
+    renderDrawer({ onClose, onCloseCorrection, correction: <p>Correction</p> });
+    await userEvent.keyboard("{Escape}");
+    expect(onCloseCorrection).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("renders the family name as heading", () => {
     renderDrawer();
     expect(screen.getByRole("heading", { name: "Squat" })).toBeInTheDocument();
@@ -73,6 +82,13 @@ describe("HistoryDrawer — family-wide Today history", () => {
     renderDrawer({ activeVersionKey: "barbell-high-bar-squat" });
     expect(screen.getAllByTestId("history-row")).toHaveLength(3);
     expect(screen.getByLabelText("Filter by version")).toHaveValue("");
+  });
+
+  it("identifies related exercises when the exact lift has never been logged", () => {
+    renderDrawer({ activeVersionKey: "barbell-front-squat" });
+    expect(screen.getByText(/showing related exercises/i)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Previous session" })).toBeNull();
+    expect(screen.getAllByTestId("history-row")).toHaveLength(3);
   });
 
   it("emphasizes the active version without hiding the others", () => {
@@ -91,6 +107,24 @@ describe("HistoryDrawer — family-wide Today history", () => {
     const rows = screen.getAllByTestId("history-row");
     expect(rows).toHaveLength(1);
     expect(within(rows[0]).getByText("Low Bar Back Squat")).toBeInTheDocument();
+  });
+
+  it("keeps the previous weights separate from history filtered to another version", async () => {
+    const user = userEvent.setup();
+    renderDrawer({
+      activeVersionKey: "barbell-high-bar-squat",
+      previousSession: { date: "2026-04-20", sets: [
+        { setNumber: 1, weight: 100, reps: 5 }, { setNumber: 2, weight: 45, unit: "kg", reps: 6 },
+      ] },
+    });
+    const previous = screen.getByRole("region", { name: "Previous session" });
+    expect(previous).toHaveTextContent("Last time · Apr 20 (Mon)");
+    expect(previous).toHaveTextContent("100 lb × 5");
+    expect(previous).toHaveTextContent("45 kg × 6");
+    await user.selectOptions(screen.getByLabelText("Filter by version"), "barbell-low-bar-squat");
+    expect(previous).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filter by version"), "");
+    expect(screen.getByRole("region", { name: "Previous session" })).toBeVisible();
   });
 
   // Item 2 of the Task 12 hand-off: `rows.length` counted ENTRIES and called

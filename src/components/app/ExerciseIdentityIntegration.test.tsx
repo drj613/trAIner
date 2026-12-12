@@ -113,7 +113,7 @@ describe("exercise identity — one correction across every consumer", () => {
     // All-time collapses to one movement. This is the assertion that cannot be
     // passed by a re-render: the number is recomputed from the same logs.
     await waitFor(() =>
-      expect(allTime().getByText(/^1 movements · 2 workouts$/)).toBeInTheDocument(),
+      expect(allTime().getByText(/^1 movement · 2 workouts$/)).toBeInTheDocument(),
     );
 
     // The library now nests Hatfield under a family row it did not have, and
@@ -166,7 +166,7 @@ describe("exercise identity — one correction across every consumer", () => {
 
     // The restored correction reaches the consumers…
     await waitFor(() =>
-      expect(allTime().getByText(/^1 movements · 2 workouts$/)).toBeInTheDocument(),
+      expect(allTime().getByText(/^1 movement · 2 workouts$/)).toBeInTheDocument(),
     );
     // …through exactly one refresh. A restore that published per-store, or
     // published before the commit and again after, would land here as +2 or

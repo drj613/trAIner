@@ -9,6 +9,7 @@ export default tseslint.config(
     ignores: [
       "coverage/**",
       "dist/**",
+      ".next/**",
       "node_modules/**",
       ".pi-subagents/**",
       ".worktrees/**",

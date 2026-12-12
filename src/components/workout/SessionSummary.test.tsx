@@ -1,5 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ExerciseNormalizationProvider } from "@/components/app/ExerciseNormalizationProvider";
+import { logRepo } from "@/lib/storage/logRepo";
+import { makeHistoryProjectionFixture } from "@/lib/workout/historyProjection.testFixtures";
 import { SessionSummary, computeSessionSummary } from "./SessionSummary";
 
 describe("computeSessionSummary", () => {
@@ -53,6 +56,17 @@ describe("SessionSummary", () => {
     expect(screen.queryByText(/^Miss(es)?$/)).not.toBeInTheDocument();
   });
 
+  it("keeps keyboard focus in the finish sheet and returns to review on Escape", async () => {
+    const onReview = jest.fn();
+    const user = userEvent.setup();
+    render(<SessionSummary dayTitle="Push Day" stats={stats} onNext={jest.fn()} onReview={onReview} />);
+    expect(screen.getByRole("button", { name: /continue to next day/i })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: /review session/i })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
   it("fires onNext and onReview", async () => {
     const onNext = jest.fn();
     const onReview = jest.fn();
@@ -63,4 +77,31 @@ describe("SessionSummary", () => {
     expect(onNext).toHaveBeenCalledTimes(1);
     expect(onReview).toHaveBeenCalledTimes(1);
   });
+});
+
+it("explains a change from the last comparable workout in the finish sheet", async () => {
+  const { logWithHighAndLowBar: current } = makeHistoryProjectionFixture();
+  const prior = {
+    ...current, id: "prior", performedAt: "2026-04-28T13:00:00Z", performedDate: "2026-04-28",
+    completedAt: "2026-04-28T14:00:00Z",
+    entries: [{ ...current.entries[0], sets: [{ setNumber: 1, weight: 215, reps: 5 }] }],
+  };
+  const list = jest.spyOn(logRepo, "list").mockResolvedValue([current, prior]);
+  try {
+    render(
+      <ExerciseNormalizationProvider>
+        <SessionSummary logId={current.id} dayTitle="Lower A"
+          stats={{ exercises: 2, setsDone: 2, setsTotal: 2, prs: 0, misses: 0 }}
+          onNext={jest.fn()} onReview={jest.fn()} />
+      </ExerciseNormalizationProvider>,
+    );
+    const comparison = await screen.findByText("+10 lb at 5 reps");
+    await userEvent.click(comparison);
+    expect(screen.getByText("Apr 28, 2026")).toBeVisible();
+    expect(screen.getByText("215 lb × 5")).toBeVisible();
+    expect(screen.getByText("225 lb × 5")).toBeVisible();
+    expect(screen.queryByText(/Low Bar Back Squat/)).not.toBeInTheDocument();
+  } finally {
+    list.mockRestore();
+  }
 });

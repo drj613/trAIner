@@ -1,0 +1,259 @@
+/* Theme choices use the same palette as the page they activate. */
+.workspace-appearance { margin-bottom: 20px; }
+.workspace-appearance h2 { font-weight: 600; font-size: 15px; }
+.workspace-appearance p { font-size: 13px; color: var(--fg-2); margin: 6px 0; }
+.theme-options, .iris-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 6px; }
+.workspace-appearance button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 4px;
+  min-height: var(--tap);
+  text-transform: capitalize;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.workspace-appearance button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+.theme-swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: linear-gradient(125deg, var(--bg-1) 48%, var(--accent) 50%);
+}
+.iris-modes { grid-template-columns: repeat(3, 1fr); margin-top: 10px; }
+#iris-toolbar-actions { display: none; }
+
+[data-theme="iris"] {
+  --bg: #f0f2fa;
+  --bg-1: #ffffff;
+  --bg-2: #f0f2fa;
+  --bg-3: #e5e7f7;
+  --bg-hover: #e8e7fb;
+  --line: #d4d7e8;
+  --line-2: #b4b9d4;
+  --fg: #22273a;
+  --fg-2: #414967;
+  --fg-3: #515b75;
+  --fg-4: #5b637e;
+  --accent: #5245cf;
+  --accent-fg: #ffffff;
+  --accent-soft: #e5e3fa;
+  --good: #107046;
+  --warn: #915008;
+  --bad: #b22f48;
+  --pr: #803c9e;
+  --iris-fill: #5146be;
+  --iris-rim: rgb(255 255 255 / 80%);
+  --iris-shadow: inset 0 1px 0 var(--iris-rim), 0 2px 5px rgb(16 14 52 / 6%);
+  --iris-sheen: linear-gradient(180deg, rgb(255 255 255 / 22%), rgb(255 255 255 / 4%) 49%, rgb(0 0 0 / 10%) 51%, transparent);
+  --iris-bar: linear-gradient(128deg, #dfedfa, #c9cdef 50%, #c2bde7);
+  --iris-glass: rgb(235 235 253 / 92%);
+  --iris-outline: #9c95ec;
+  --iris-paper: #fafbff;
+  --iris-ink: #1d2236;
+  --r-sm: 7px;
+  --r: 11px;
+  --r-lg: 16px;
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+[data-theme="iris"][data-iris-mode="dark"] {
+  --bg: #1c1424;
+  --bg-1: #2e223b;
+  --bg-2: #251b2f;
+  --bg-3: #3a2c4b;
+  --bg-hover: #3a2c52;
+  --line: #4a3c5c;
+  --line-2: #68577f;
+  --fg: #f4f1fa;
+  --fg-2: #ded6ee;
+  --fg-3: #c2b9d6;
+  --fg-4: #b4a8cd;
+  --accent: #c4b5fd;
+  --accent-fg: #251b2f;
+  --accent-soft: #3e326d;
+  --good: #80e2b0;
+  --warn: #ffd389;
+  --bad: #ff92a5;
+  --pr: #e5a6ff;
+  --iris-fill: #4b44b9;
+  --iris-rim: rgb(225 208 255 / 42%);
+  --iris-bar: linear-gradient(128deg, #5c617f, #39365e 52%, #3c2e54);
+  --iris-glass: rgb(47 39 75 / 94%);
+  --iris-paper: #251b2f;
+  --iris-ink: #f6f2ff;
+  color-scheme: dark;
+}
+.theme-swatch[data-theme="iris"] { background: var(--iris-sheen), #5b4fd6; border-color: #4b41b2; }
+html[data-theme="iris"] .app-shell {
+  background: linear-gradient(156deg, color-mix(in srgb, #5b4fd6 6%, var(--iris-paper)), var(--bg) 46%, color-mix(in srgb, #5b4fd6 4%, var(--bg))) no-repeat var(--bg);
+  background-size: 100% 100dvh;
+}
+[data-theme="iris"] .app-toolbar {
+  color: var(--iris-ink);
+  background: linear-gradient(175deg, rgb(255 255 255 / 30%), transparent 50%, rgb(91 79 214 / 14%) 51%, transparent), var(--iris-bar);
+  box-shadow: inset 0 1px 0 var(--iris-rim);
+}
+[data-theme="iris"] .app-brand { font-size: 20px; font-weight: 740; letter-spacing: -.06em; }
+[data-theme="iris"] .app-brand svg {
+  background: linear-gradient(#ffffff70, #ffffff1f 49%, #00000010 51%, transparent), var(--iris-fill);
+  border: 1px solid #433b9c;
+  border-radius: 9px;
+  box-shadow: inset 0 1px 0 var(--iris-rim), 0 1px 3px #0003;
+}
+[data-theme="iris"] .app-brand rect { fill: transparent; }
+[data-theme="iris"] .app-brand g { stroke: white; }
+[data-theme="iris"] .app-nav-link[aria-current="page"] { background: var(--accent-soft); }
+[data-theme="iris"] :is(.page-title, .wk-title) { font-size: 26px; line-height: 1.15; font-weight: 735; letter-spacing: -.04em; }
+[data-theme="iris"] .page-description { color: var(--fg-3); margin-top: 4px; }
+[data-theme="iris"] :is(.panel, .setup-guide, .wk-section) { box-shadow: var(--iris-shadow); }
+[data-theme="iris"] :is(.button, .btn):not(.ghost, .danger, :disabled) {
+  box-shadow: var(--iris-shadow), inset 0 -1px 0 rgb(30 26 76 / 14%);
+  background-image: var(--iris-sheen);
+}
+[data-theme="iris"] :is(.button:not(.secondary), .btn.primary):not(:disabled) {
+  border-color: #433b9c;
+  background-color: var(--iris-fill);
+  color: #fff;
+}
+[data-theme="iris"] :is(.button, .btn):active:not(:disabled) { filter: brightness(.94); }
+[data-theme="iris"] .input { border-radius: var(--r); background: var(--bg-2); }
+[data-theme="iris"] :is(input[type="checkbox"], input[type="radio"]) { accent-color: #5b4fd6; }
+[data-theme="iris"] .wk {
+  --wk-card: var(--r-lg);
+  --wk-control: var(--r);
+  --wk-set-h: 44px;
+  --wk-tool-h: 40px;
+}
+[data-theme="iris"] .wk-section { border-inline-start: 1px solid var(--line); margin-bottom: 12px; }
+[data-theme="iris"] .wk-section-head {
+  background: color-mix(in srgb, var(--accent-soft) 60%, var(--bg-1));
+  padding-block: 8px;
+}
+[data-theme="iris"] .wk-section-glyph { color: var(--accent); }
+[data-theme="iris"] .wk-section-name { color: var(--fg); font-weight: 650; }
+[data-theme="iris"] .wk-bar-progress { height: 6px; }
+[data-theme="iris"] .wk-bar-fill { background: var(--iris-sheen), var(--iris-fill); }
+[data-theme="iris"] .wk-bar { box-shadow: 0 -4px 14px #110e3c0a; }
+[data-theme="iris"] .wk-sets .cell { max-width: 100%; }
+[data-theme="iris"] .wk-sets .cell.empty { border-style: solid; background: var(--bg-2); }
+[data-theme="iris"] .wk-sets .cell.done { background: var(--accent-soft); border-color: var(--iris-outline); }
+
+/* The bottom tabs own the safe area. Page actions dock immediately above them. */
+@media (max-width: 767px) {
+  html[data-theme="iris"] {
+    --app-bottom-nav-height: calc(57px + max(6px, env(safe-area-inset-bottom)));
+    scroll-padding-bottom: var(--app-bottom-nav-height);
+  }
+  [data-theme="iris"] .app-toolbar { padding: 0 10px 0 15px; gap: 6px; }
+  [data-theme="iris"] .app-main { padding: 17px 14px calc(16px + var(--app-bottom-nav-height)); }
+  [data-theme="iris"] .app-main:has(.wk) { padding-bottom: var(--app-bottom-nav-height); }
+  [data-theme="iris"] .page-header { margin-bottom: 16px; }
+  [data-theme="iris"] .app-main :is(input, select, textarea):not([type=checkbox], [type=radio]) {
+    font-size: max(16px, 1em);
+  }
+  [data-theme="iris"] #iris-toolbar-actions { display: flex; margin-left: auto; }
+  .app-toolbar .studio-presets-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: var(--tap);
+    padding-inline: 12px;
+    color: var(--iris-ink);
+    font-weight: 600;
+    font-size: 14px;
+    background: transparent;
+    border: none;
+    position: relative;
+    isolation: isolate;
+  }
+  .app-toolbar .studio-presets-link::before {
+    content: "";
+    position: absolute;
+    inset: 5px 0;
+    z-index: -1;
+    border-radius: var(--r);
+    background: linear-gradient(166deg, #fff2, transparent 48%), color-mix(in srgb, var(--bg-1) 48%, transparent);
+    border: 1px solid color-mix(in srgb, var(--fg) 17%, transparent);
+    box-shadow: inset 0 1px 0 var(--iris-rim);
+  }
+  .iris-profile, .iris-profile span { display: grid; place-items: center; }
+  .iris-profile { width: var(--tap); height: var(--tap); }
+  .iris-profile span {
+    width: 31px;
+    height: 31px;
+    border-radius: 50%;
+    background: radial-gradient(circle farthest-corner at 28% 0%, #ffffff66, transparent 69%), #5b4fd6;
+    box-shadow: 0 0 0 1px var(--iris-rim), 0 1px 3px #08071d44;
+    color: white;
+    font-weight: 680;
+    font-size: 12px;
+  }
+  .iris-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 18;
+    display: flex;
+    padding: 4px 4px max(6px, env(safe-area-inset-bottom));
+    height: var(--app-bottom-nav-height);
+    border-top: 1px solid var(--iris-rim);
+    box-shadow: 0 -1px var(--line);
+    color: var(--iris-ink);
+    background: var(--iris-glass);
+    backdrop-filter: blur(14px) saturate(135%);
+  }
+  .iris-tabs > * {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 12px;
+    font-weight: 550;
+    min-width: 0;
+    line-height: 1.2;
+  }
+  .iris-tabs span { display: grid; place-items: center; width: 48px; height: 30px; border-radius: 18px; }
+  .iris-tabs :is([aria-current], [data-active="true"]) { font-weight: 730; }
+  .iris-tabs :is([aria-current], [data-active="true"]) span {
+    color: var(--accent);
+    background: linear-gradient(170deg, #fff2, transparent 50%), var(--accent-soft);
+    border: 1px solid var(--iris-outline);
+    box-shadow: var(--iris-shadow);
+  }
+  [data-theme="iris"] .app-drawer {
+    inset: auto 0 0;
+    width: auto;
+    max-height: 85dvh;
+    border-radius: 22px 22px 0 0;
+    padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
+  }
+  [data-theme="iris"] .app-drawer h2 { font-size: 20px; font-weight: 680; }
+  [data-theme="iris"] .app-drawer-heading { padding-bottom: 4px; }
+  [data-theme="iris"] .app-drawer .app-nav-group { margin: 0; }
+  [data-theme="iris"] .app-drawer .app-nav-scope { display: none; }
+  [data-theme="iris"] .app-drawer .app-nav-link { font-size: 16px; }
+  [data-theme="iris"] :is(.wk-bar, .sticky.bottom-0) { bottom: var(--app-bottom-nav-height); }
+  [data-theme="iris"] .wk-bar { margin-inline: -14px; }
+  [data-theme="iris"] .wk-bar-row { padding: 6px 12px 9px; gap: 4px; }
+  [data-theme="iris"] .wk-telemetry { width: 100%; justify-content: center; }
+  [data-theme="iris"] .wk-actions { width: 100%; justify-content: space-between; gap: 4px; }
+  [data-theme="iris"] .wk-actions .wk-btn { min-height: var(--tap); padding: 0 8px; justify-content: center; }
+  [data-theme="iris"] .wk-actions .primary { flex: 1; }
+  [data-theme="iris"] .wk-sets .cell { scroll-margin-bottom: 114px; }
+}
