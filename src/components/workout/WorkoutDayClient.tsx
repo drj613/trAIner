@@ -231,6 +231,7 @@ function ExerciseHeader({
           <button
             className="btn ghost wk-tool"
             onClick={() => choose(onEdit)}
+            disabled={readOnly}
             aria-label={`Edit prescription for ${name}`}
             title="Edit sets, reps, load and rest"
             type="button"
@@ -241,6 +242,7 @@ function ExerciseHeader({
           <button
             className="btn ghost wk-tool"
             onClick={() => choose(onReplaceExercise)}
+            disabled={readOnly}
             aria-label={`Replace ${name} from catalogue`}
             title="Swap for another exercise from the catalogue"
             type="button"
@@ -671,6 +673,7 @@ function WorkoutBody({
 }) {
   const navigate = useNavigate();
   const { saveProgram, commitProgramEdit } = useLocalData();
+  const phone = useIsPhone();
   const [historicalDay, setHistoricalDay] = useState<ProgramDay | null>(null);
   const day = historicalDay ?? renderedDay;
   const [editPreview, setEditPreview] = useState<ProgramEditPreview | null>(null);
@@ -790,14 +793,6 @@ function WorkoutBody({
   useEffect(() => {
     let cancelled = false;
     const today = localDateString();
-    const prescriptions = new Map<string, ProgramExercise>();
-    for (const section of renderedDay.sections) {
-      for (const group of section.groups) {
-        for (const ex of group.exercises) {
-          prescriptions.set(ex.id, ex);
-        }
-      }
-    }
     (async () => {
       const logs = (await logRepo.listForDay(renderedDay.id)).filter(
         (l) => l.programId === program.id,
@@ -819,6 +814,17 @@ function WorkoutBody({
         setAlreadyComplete(false);
         setSessionMode("active");
         return;
+      }
+
+      // A later routine edit can change both the unit and the exercises.
+      // Decode stored sets against the same prescription we show on screen.
+      const targetDone = !!target.completedAt || !!target.skippedAt;
+      const snapshot = targetDone ? target.prescriptionSnapshot : undefined;
+      const prescriptions = new Map<string, ProgramExercise>();
+      for (const section of (snapshot ?? renderedDay).sections) {
+        for (const group of section.groups) {
+          for (const ex of group.exercises) prescriptions.set(ex.id, ex);
+        }
       }
 
       // The grid rebuilds `entries` wholesale on every autosave, so an entry it
@@ -852,15 +858,14 @@ function WorkoutBody({
       preservedEntriesRef.current = preserved.size > 0
         ? { logId: target.id, entries: preserved }
         : null;
-      setCells((prev) => ({ ...prev, ...hydrated }));
+      setCells((prev) => ({ ...(snapshot ? buildInitialCells(snapshot) : prev), ...hydrated }));
       setNotes((prev) => ({ ...prev, ...hydratedNotes }));
       // An unreadable `dayNote` is left in place rather than pulled into state:
       // `saveCells` falls back to `existing?.dayNote`, so it survives the
       // rewrite, and `dn.trim()` never sees a value it cannot read.
       if (typeof target.dayNote === "string" && target.dayNote) setDayNote(target.dayNote);
 
-      const targetDone = !!target.completedAt || !!target.skippedAt;
-      setHistoricalDay(targetDone && target.prescriptionSnapshot ? target.prescriptionSnapshot : null);
+      setHistoricalDay(snapshot ?? null);
       if (todayLog) {
         logIdRef.current = todayLog.id;
         setAlreadyComplete(targetDone);
@@ -894,7 +899,7 @@ function WorkoutBody({
   ) {
     // A read-only historical view (and the pre-hydration window) must never
     // write — autosave flushes fire on unmount for every visited day.
-    if (sessionModeRef.current !== "active") return;
+    if (sessionModeRef.current !== "active" || (phone && alreadyComplete)) return;
     const { markCompleted = false, skippedAt, skipReason } = options ?? {};
     const today = localDateString();
     const existing = logIdRef.current
@@ -1061,7 +1066,6 @@ function WorkoutBody({
   }, []);
 
   const mobile = useMobileLogging(day, cells, sessionMode === "active" && !alreadyComplete && !saved, handleCellChange);
-  const phone = useIsPhone();
   const lockedOnPhone = phone && (saved || alreadyComplete !== false);
   const historyId = historyTarget?.exerciseId;
   const draftOpen = historyId && mobile?.draftFor(historyId);
@@ -1080,7 +1084,7 @@ function WorkoutBody({
   const handleEditExercise = useCallback((ex: ProgramExercise) => setEditTarget(ex), []);
 
   function exerciseFieldEdit(exerciseId: string, patch: Partial<ProgramExercise>): ProgramEdit {
-    const current = day.sections.flatMap(s => s.groups.flatMap(g => g.exercises)).find(e => e.id === exerciseId);
+    const current = renderedDay.sections.flatMap(s => s.groups.flatMap(g => g.exercises)).find(e => e.id === exerciseId);
     const fields: ExerciseFields = {};
     for (const key of Object.keys(patch) as (keyof ExerciseFields)[]) {
       if (JSON.stringify(current?.[key]) !== JSON.stringify(patch[key])) {
@@ -1159,7 +1163,7 @@ function WorkoutBody({
 
   async function handleApplyReplacement(replacement: ProgramDay, warnings?: ImportWarning[]) {
     await flush();
-    const stored = storePendingDiff(program.id, day, replacement, "occurrence", undefined, undefined, warnings);
+    const stored = storePendingDiff(program.id, renderedDay, replacement, "occurrence", undefined, undefined, warnings);
     if (!stored) {
       alert("Unable to store changes temporarily. Please try again or check your browser settings.");
       return;
@@ -1170,7 +1174,7 @@ function WorkoutBody({
 
   async function handleReplaceConfirm(item: ExerciseCatalogItem, keepLoad = true) {
     if (!replaceTarget) return;
-    const newDay = swapExercise(day, replaceTarget, item, keepLoad);
+    const newDay = swapExercise(renderedDay, replaceTarget, item, keepLoad);
     setReplaceTarget(null);
     await handleApplyReplacement(newDay);
   }
@@ -1271,6 +1275,7 @@ function WorkoutBody({
           status={typeof historyData === "string" ? historyData : "ready"}
           onRetry={() => openHistoryFor(historyTarget.exerciseName, historyTarget.exerciseId)}
           onCorrect={setCorrectionTarget}
+          onCloseCorrection={() => setCorrectionTarget(null)}
           correction={correctionTarget && (
             <ExerciseCorrectionSheet target={correctionTarget} onClose={() => setCorrectionTarget(null)} />
           )}
@@ -1308,7 +1313,7 @@ function WorkoutBody({
 
       {aiModalOpen && (
         <ModifyAiModal
-          currentDay={day}
+          currentDay={renderedDay}
           programId={program.id}
           onApply={handleApplyReplacement}
           onClose={onAiModalClose}

@@ -5,6 +5,7 @@ import type { ProgramDocument, WorkoutLogDocument } from "@/lib/programs/types";
 import { logRepo } from "@/lib/storage/logRepo";
 import { projectExerciseHistory } from "@/lib/workout/historyProjection";
 import { sessionChanges } from "@/lib/workout/performance";
+import { useFocusTrap } from "@/lib/workout/useFocusTrap";
 import { fullSessionDate } from "./sessionDate";
 import { classifyCell } from "./SetCell";
 import "./workout.css";
@@ -92,6 +93,7 @@ function SessionComparison({ logId, program }: { logId: string; program?: Progra
 }
 
 export function SessionSummary({ dayTitle, program, logId, stats, onNext, onReview }: Props) {
+  const trap = useFocusTrap(true);
   const nextRef = useRef<HTMLButtonElement>(null);
   const pct = stats.setsTotal > 0 ? Math.round((stats.setsDone / stats.setsTotal) * 100) : 0;
 
@@ -102,6 +104,8 @@ export function SessionSummary({ dayTitle, program, logId, stats, onNext, onRevi
 
   return (
     <div
+      ref={trap as React.RefObject<HTMLDivElement>}
+      onKeyDown={event => { if (event.key === "Escape") onReview(); }}
       role="dialog"
       aria-modal="true"
       aria-label={`${dayTitle} complete`}

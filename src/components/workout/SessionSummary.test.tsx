@@ -56,6 +56,17 @@ describe("SessionSummary", () => {
     expect(screen.queryByText(/^Miss(es)?$/)).not.toBeInTheDocument();
   });
 
+  it("keeps keyboard focus in the finish sheet and returns to review on Escape", async () => {
+    const onReview = jest.fn();
+    const user = userEvent.setup();
+    render(<SessionSummary dayTitle="Push Day" stats={stats} onNext={jest.fn()} onReview={onReview} />);
+    expect(screen.getByRole("button", { name: /continue to next day/i })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: /review session/i })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
   it("fires onNext and onReview", async () => {
     const onNext = jest.fn();
     const onReview = jest.fn();

@@ -34,6 +34,7 @@ type Props = {
   onRetry?: () => void;
   onClose: () => void;
   correction?: React.ReactNode;
+  onCloseCorrection?: () => void;
   /** Opens the shared correction sheet. Omitted where no sheet is hosted. */
   onCorrect?: (target: CorrectionTarget) => void;
 };
@@ -49,7 +50,7 @@ const WORKOUT_LIMIT = 8;
 
 export function HistoryDrawer({
   exerciseName, rows, activeVersionKey, previousSession, status = "ready",
-  onRetry, onClose, onCorrect, correction, onReuse, reuseHint,
+  onRetry, onClose, onCorrect, correction, onCloseCorrection, onReuse, reuseHint,
 }: Props) {
   const trapRef = useFocusTrap(true);
   const filterId = useId();
@@ -63,11 +64,13 @@ export function HistoryDrawer({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (correction && onCloseCorrection) onCloseCorrection();
+      else onClose();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [correction, onCloseCorrection, onClose]);
 
   // Newest first, because `rows` already is: a version the user did most
   // recently is the one they are most likely to filter to.

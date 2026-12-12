@@ -63,6 +63,15 @@ function renderDrawer(props: Partial<React.ComponentProps<typeof HistoryDrawer>>
 }
 
 describe("HistoryDrawer — family-wide Today history", () => {
+  it("steps back from a correction without dismissing history on Escape", async () => {
+    const onClose = jest.fn();
+    const onCloseCorrection = jest.fn();
+    renderDrawer({ onClose, onCloseCorrection, correction: <p>Correction</p> });
+    await userEvent.keyboard("{Escape}");
+    expect(onCloseCorrection).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("renders the family name as heading", () => {
     renderDrawer();
     expect(screen.getByRole("heading", { name: "Squat" })).toBeInTheDocument();

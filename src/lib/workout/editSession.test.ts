@@ -1,4 +1,5 @@
 import { preserveEditedSession } from './editSession';
+import { serialiseSets } from './sessionState';
 import type { ProgramDay, WorkoutLogEntry } from '@/lib/programs/types';
 const day = (name: string, id = 'slot'): ProgramDay => ({
   id: 'day',
@@ -31,6 +32,19 @@ const day = (name: string, id = 'slot'): ProgramDay => ({
     },
   ],
 });
+it.each(['lb', 'kg'] as const)('keeps %s weights intact on an immediate save after a unit change', (unit) => {
+  const before = day('Press');
+  const after = day('Press');
+  const next = unit === 'lb' ? 'kg' : 'lb';
+  before.sections[0].groups[0].exercises[0].unit = unit;
+  after.sections[0].groups[0].exercises[0].unit = next;
+  const slot = ['135x8', '60kgx5', '+55x3', 'BWx7', 'skip', '90lbx5', '', ''];
+  const { cells } = preserveEditedSession(before, after, { slot }, []);
+  expect(serialiseSets(cells.slot, next)).toEqual(serialiseSets(slot, unit));
+  expect(cells.slot[2]).toMatch(/^\+/);
+  expect(cells.slot).toHaveLength(slot.length);
+});
+
 it('keeps all typed cells after sets shrink and moves replaced logged cells to their original identity', () => {
   const entries: WorkoutLogEntry[] = [
     {
