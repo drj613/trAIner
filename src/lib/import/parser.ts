@@ -1,7 +1,7 @@
 import { matchExercise, type MatchExerciseContext, type MatchResult } from "@/lib/catalog/match";
 import { normalizeExerciseName } from "@/lib/catalog/normalize";
 import { oecCodeInput, oecForItem, oecForName, oecRelease, readOecReference, resolvedCodeLabel } from "@/lib/catalog/oec";
-import type { IdentityAlias } from "@/lib/catalog/identity";
+import { prepareImportName, type IdentityAlias } from "@/lib/catalog/identity";
 import { disambiguationsByNormalizedName } from "@/lib/catalog/registries";
 import { normalizeSectionType } from "@/lib/programs/domain";
 import type { AliasDocument, ID, ImportWarning, ProfileDocument, ProgramDay, ProgramDocument, ProgramExercise, ProgramGroup, ProgramOverride, ProgramSection, ProgressionRule, UserExerciseDocument } from "@/lib/programs/types";
@@ -110,6 +110,9 @@ function displayName(name: string, match: MatchResult): string {
   // if re-imported under the preferred but ambiguous "Barbell Back Squat".
   const rule = disambiguationsByNormalizedName.get(normalizeExerciseName(match.oec.canonicalName));
   if (rule?.kind === "underspecified-name") return match.item.name;
+  if (oecCodeInput(name) === undefined && prepareImportName(match.oec.canonicalName, disambiguationsByNormalizedName).hasAlternative) {
+    return name;
+  }
   return match.oec.canonicalName;
 }
 

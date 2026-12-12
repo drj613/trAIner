@@ -1,4 +1,5 @@
-import { oecRelease } from "../catalog/oec";
+import { exerciseCatalog } from "../catalog/exercises";
+import { oecForItem, oecRelease } from "../catalog/oec";
 import { getRenderableDays } from "../programs/overrides";
 import type { ProgramDay } from "../programs/types";
 import { normalizePayload, parseProgramJson } from "./parser";
@@ -13,6 +14,39 @@ const day = (...exercises: Record<string, unknown>[]) => ({
 });
 const first = (d: ProgramDay) => d.sections[0].groups[0].exercises[0];
 const ref = { ...oecRelease, code: "SFA1.EQBB", versionId: "curl-barbell" };
+
+it("round-trips every automatically matched primary name and approved alias through a draft", () => {
+  const labels = exerciseCatalog.flatMap(item => {
+    const entry = oecForItem(item)!;
+    return entry.id === entry.preferredId ? [item.name, ...entry.aliases] : [item.name];
+  });
+  expect(labels).toHaveLength(4042);
+  const pending: string[] = [];
+  const changed: string[] = [];
+  for (let offset = 0; offset < labels.length; offset += 50) {
+    const batch = labels.slice(offset, offset + 50);
+    const { program } = normalizePayload({ title: "Catalog", days: [day(...batch.map(name => ({ name })))] });
+    const restored = parseProgramJson(serializeDraft(program)).program;
+    const ids = (d: ProgramDay) => d.sections[0].groups.map(g => g.exercises[0].canonicalExerciseId);
+    const before = ids(program.days[0]);
+    const after = ids(restored.days[0]);
+    batch.forEach((name, i) => {
+      if (!before[i]) pending.push(name);
+      if (before[i] !== after[i]) changed.push(name);
+    });
+  }
+  expect(changed).toEqual([]);
+  expect(pending.sort()).toEqual([
+    "Barbell Back Squat", "Lateral Raises", "Row", "Split Squats", "Squats",
+    "Front Cone Hops (or hurdle hops)", "March or jog in place",
+    "Neutral-grip pull-ups or TRX rows", "Zone 2 Bike, Row, or Incline Walk",
+  ].sort());
+});
+
+it("does not add a hurdle alternative to a specific hop prescription", () => {
+  const { program } = normalizePayload({ days: [day({ name: "Front Cone Hops" })] });
+  expect(first(program.days[0])).toMatchObject({ name: "Front Cone Hops", canonicalExerciseId: "front-cone-hops-or-hurdle-hops" });
+});
 
 it("honors an old explicit setup ID and refuses stale or contradictory ID fields", () => {
   const source = { title: "Legacy", days: [day(

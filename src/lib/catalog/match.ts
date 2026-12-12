@@ -122,7 +122,9 @@ export function matchExercise(
     }
     return codeMatch(ref.code, context, undefined, directIdentity.concreteExerciseId);
   }
-  if (ref?.versionId && !prepared.hasAlternative) {
+  // A validated draft can carry the literal title of a concrete record
+  // containing "or". Free text without a version still needs a choice.
+  if (ref?.versionId) {
     return codeMatch(ref.code, context, code === undefined ? name : undefined, ref.versionId);
   }
   const userDecision = context.aliases.some(a => normalizeExerciseName(a.normalizedAlias || a.alias) === prepared.normalizedName)
