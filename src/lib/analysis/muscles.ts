@@ -116,16 +116,33 @@ export type MovementCategory = "push" | "pull" | "legs" | "other";
 
 const PUSH_PATTERNS = new Set(["horizontal press", "push", "shoulder flexion", "overhead"]);
 const PULL_PATTERNS = new Set(["horizontal pull", "vertical pull", "pull"]);
-const LEG_PATTERNS = new Set(["squat"]);
 const HINGE_PATTERNS = new Set(["hinge", "hip hinge", "hip extension"]);
+const LOWER_MUSCLES = new Set(["quads", "hamstrings", "glutes", "calves", "adductors", "abductors"]);
+
+// The shipped movement ID can be more specific than a source's generic
+// "push" or "pull". Use only the matched record, independent of history grouping.
+const MOVEMENT_PATTERNS = new Map<string, CoreMovementPattern>([
+  ["squat", "squat"],
+  ["deadlift-hinge", "hip_hinge"],
+  ["row", "horizontal_pull"],
+  ["pull-up-pulldown", "vertical_pull"],
+  ["bench-press", "horizontal_push"],
+  ["push-up", "horizontal_push"],
+  ["overhead-landmine-press", "vertical_push"],
+]);
 
 export function classifyMovement(catalogItem: ExerciseCatalogItem | undefined): MovementCategory {
   if (!catalogItem) return "other";
-  const patterns = catalogItem.movementPatterns;
+  const { movementId, movementPatterns: patterns } = catalogItem;
+  const pattern = movementId && MOVEMENT_PATTERNS.get(movementId);
+  if (pattern === "squat" || pattern === "hip_hinge" || movementId === "lunge-split-squat") return "legs";
+  if (pattern === "horizontal_push" || pattern === "vertical_push") return "push";
+  if (pattern === "horizontal_pull" || pattern === "vertical_pull") return "pull";
+  if (patterns.includes("squat") || patterns.some(p => HINGE_PATTERNS.has(p))) return "legs";
+  const primary = catalogItem.muscles?.primary ?? [];
+  if (primary.length && primary.every(m => LOWER_MUSCLES.has(mapMuscle(m) ?? ""))) return "legs";
   if (patterns.some((p) => PUSH_PATTERNS.has(p))) return "push";
   if (patterns.some((p) => PULL_PATTERNS.has(p))) return "pull";
-  if (patterns.some((p) => LEG_PATTERNS.has(p))) return "legs";
-  if (patterns.some((p) => HINGE_PATTERNS.has(p))) return "legs";
   return "other";
 }
 
@@ -159,6 +176,10 @@ export function detectMovementPatterns(
     return [...new Set(found)];
   }
 
+  const movement = catalogItem.movementId && MOVEMENT_PATTERNS.get(catalogItem.movementId);
+  if (movement) return [movement];
+  if (catalogItem.movementId === "lunge-split-squat") return [];
+
   const patterns = catalogItem.movementPatterns;
   const tags = catalogItem.tags;
   const primaryMuscles = muscleLabels(exercise.tags.primary);
@@ -167,7 +188,7 @@ export function detectMovementPatterns(
   if (patterns.includes("horizontal pull")) found.push("horizontal_pull");
   if (patterns.includes("vertical pull")) found.push("vertical_pull");
   if (patterns.includes("squat")) found.push("squat");
-  if (patterns.some((p) => p === "hinge" || p === "hip extension" || p === "hip hinge")) found.push("hip_hinge");
+  if (patterns.some(p => HINGE_PATTERNS.has(p))) found.push("hip_hinge");
 
   if (
     (patterns.includes("push") && primaryMuscles.some((m) => m.includes("delt") || m.includes("shoulder"))) ||

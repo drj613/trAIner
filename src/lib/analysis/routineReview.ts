@@ -71,7 +71,7 @@ function takeaway(analysis: DisplayAnalysis, weeks: Week[], trained: MuscleDispl
       const [first, second] = imbalance.label.toLowerCase().split(" : ");
       return {
         title: `More ${first} than ${second} work`,
-        detail: `If that emphasis is unintentional, check the ${second} exercises and their tags in Balance.`,
+        detail: `If that emphasis is unintentional, review the ${second} exercises in your plan. Balance shows the ratio across all weeks.`,
       };
     }
   }
