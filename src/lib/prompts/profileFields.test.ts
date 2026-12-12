@@ -86,6 +86,12 @@ describe("buildConstraintsFieldsBlock (injuries bug)", () => {
     expect(block).toContain("- tweaked lower back");
   });
 
+  it("includes temporary injuries without a saved profile and respects the switch", () => {
+    expect(buildConstraintsFieldsBlock(undefined, allOn(), ["wrist"])).toContain("- wrist");
+    expect(buildConstraintsFieldsBlock(undefined, new Set(), ["wrist"])).toBe("");
+    expect(buildConstraintsFieldsBlock({ ...base, injuries: ["knee"] }, new Set(), ["wrist"])).toBe("");
+  });
+
   it("returns empty string when no injuries anywhere", () => {
     expect(buildConstraintsFieldsBlock(base, allOn(), [])).toBe("");
   });

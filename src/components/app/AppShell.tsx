@@ -1,40 +1,75 @@
 "use client";
 
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { CalendarDays, Dumbbell, FileInput, History, Library, Menu, Settings, UserRound, Wand2, X } from "lucide-react";
+import {
+  ArrowUpRight, CalendarDays, Dumbbell, FileInput, HardDrive, History, Library,
+  Menu, Settings, UserRound, WandSparkles, X,
+} from "lucide-react";
 import { useFocusTrap } from "@/lib/workout/useFocusTrap";
 
-const navItems = [
-  { href: "/today", label: "Today", icon: CalendarDays },
-  { href: "/programs", label: "Routines", icon: Dumbbell },
-  { href: "/history", label: "History", icon: History },
-  { href: "/library", label: "Library", icon: Library },
-  { href: "/import", label: "Import", icon: FileInput },
-  { href: "/prompts", label: "Prompts", icon: Wand2 },
-  { href: "/profile", label: "Profile", icon: UserRound },
-  { href: "/settings", label: "Workspace", icon: Settings },
+const navGroups = [
+  {
+    title: "Training",
+    items: [
+      { href: "/today", label: "Today", icon: CalendarDays },
+      { href: "/programs", label: "Routines", icon: Dumbbell },
+      { href: "/history", label: "History", icon: History },
+      { href: "/library", label: "Library", icon: Library },
+    ],
+  },
+  {
+    title: "Planning",
+    items: [
+      { href: "/prompts", label: "Prompt Studio", icon: WandSparkles },
+      { href: "/import", label: "Import", icon: FileInput },
+    ],
+  },
+  {
+    title: "Personal",
+    items: [
+      { href: "/profile", label: "Profile", icon: UserRound },
+      { href: "/settings", label: "Workspace", icon: Settings },
+    ],
+  },
 ];
 
 function Brand() {
-  return <span className="app-brand">tr<span>AI</span>ner</span>;
+  return (
+    <span className="app-brand">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden>
+        <rect width="32" height="32" rx="8" fill="var(--accent)" />
+        <g transform="rotate(-36 16 16)" stroke="var(--accent-fg)" strokeLinecap="round" strokeWidth="2.6">
+          <path d="M5 13.5v5M9.5 10.5v11M22.5 10.5v11M27 13.5v5M10 16h12" />
+        </g>
+      </svg>
+      <span>tr<strong>AI</strong>ner</span>
+    </span>
+  );
 }
 
 function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
-  return <>
-    {navItems.map(({ href, label, icon: Icon }) => (
-      <Link
-        key={href}
-        to={href}
-        onClick={onNavigate}
-        className="app-nav-link"
-        aria-current={pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined}
-      >
-        <Icon size={18} strokeWidth={1.6} aria-hidden />
-        <span>{label}</span>
-      </Link>
-    ))}
-  </>;
+  return (
+    <nav aria-label="Main navigation">
+      {navGroups.map(({ title, items }) => (
+        <div key={title} className="app-nav-group">
+          <p className="app-nav-scope">{title}</p>
+          {items.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              to={href}
+              onClick={onNavigate}
+              className="app-nav-link"
+              aria-current={pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined}
+            >
+              <Icon size={18} strokeWidth={1.8} aria-hidden />
+              {label}
+            </Link>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
 }
 
 function NavDrawer({ open, onClose, pathname }: { open: boolean; onClose: () => void; pathname: string }) {
@@ -61,8 +96,7 @@ function NavDrawer({ open, onClose, pathname }: { open: boolean; onClose: () => 
           <Brand />
           <button type="button" className="btn ghost app-icon-button" onClick={onClose} aria-label="Close menu"><X size={20} aria-hidden /></button>
         </div>
-        <p className="app-nav-scope">Your training, on this device</p>
-        <nav aria-label="Main navigation"><NavLinks pathname={pathname} onNavigate={onClose} /></nav>
+        <NavLinks pathname={pathname} onNavigate={onClose} />
       </section>
     </div>
   );
@@ -70,7 +104,13 @@ function NavDrawer({ open, onClose, pathname }: { open: boolean; onClose: () => 
 
 export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const { pathname } = useLocation();
+  const navigationType = useNavigationType();
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (navigationType === "PUSH") window.scrollTo(0, 0);
+  }, [pathname, navigationType]);
+
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -81,9 +121,11 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
       <div className="app-frame">
         <aside className="app-sidebar" aria-hidden={drawerOpen || undefined}>
           <div className="app-sidebar-brand"><Brand /></div>
-          <p className="app-nav-scope">Your training</p>
-          <nav aria-label="Main navigation"><NavLinks pathname={pathname} /></nav>
-          <p className="app-sidebar-note">Stored on this device.<br />Back up from Workspace.</p>
+          <NavLinks pathname={pathname} />
+          <div className="app-sidebar-note">
+            <p><HardDrive size={16} aria-hidden /> Stored on this device</p>
+            <Link to="/settings">Back up your data <ArrowUpRight size={14} aria-hidden /></Link>
+          </div>
         </aside>
         <main className="app-main" id="main-content" tabIndex={-1}>{children}</main>
       </div>

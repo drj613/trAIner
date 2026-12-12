@@ -53,6 +53,8 @@ for (const theme of ["linen", "terminal", "editor", "logbook", "paper", "midnigh
         secondary: ratio("--fg-3", "--bg-2"),
         caption: ratio("--fg-4", "--bg-2"),
         accent: ratio("--accent", "--bg-1"),
+        accentOnSurface: ratio("--accent", "--bg-2"),
+        primaryAction: ratio("--accent-fg", "--accent"),
         warning: ratio("--warn", "--bg-1"),
       };
     }, theme);

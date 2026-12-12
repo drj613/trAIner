@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Link, useNavigate } from "react-router-dom";
-import { Copy, Save } from "lucide-react";
+import { Copy, FileUp, Save, Wand2 } from "lucide-react";
 import { parseProgramJson, ImportError, type ImportReview } from "@/lib/import/parser";
 import type { RecoveryReason } from "@/lib/import/sanitizeJson";
 import { buildRecoveryPrompt } from "@/lib/prompts/builder";
@@ -38,6 +38,58 @@ import { readImportFile } from "@/lib/import/fileSource";
 
 type Step = "paste" | "resolve" | "confirm";
 
+function ImportErrorHelp({ reason, message }: { reason: RecoveryReason; message: string }) {
+  const [copyState, setCopyState] = useState<"idle" | "copying" | "copied" | "manual">("idle");
+  const help = useRef<HTMLDivElement>(null);
+  const prompt = buildRecoveryPrompt(reason, message);
+
+  useEffect(() => {
+    help.current?.scrollIntoView?.({ block: "nearest" });
+  }, [copyState]);
+
+  async function copyPrompt() {
+    setCopyState("copying");
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopyState("copied");
+    } catch {
+      setCopyState("manual");
+    }
+  }
+
+  return (
+    <div ref={help} className="panel stack mt-4" style={{ gap: 10, borderColor: "var(--bad)", scrollMarginBlock: 12 }}>
+      <p id="routine-json-error" role="alert" className="text-sm font-semibold" style={{ color: "var(--bad)", overflowWrap: "anywhere" }}>
+        {message}
+      </p>
+      <p className="text-sm muted">You can fix the JSON above or ask the same AI chat to send a corrected version.</p>
+      <button
+        type="button"
+        className="button secondary justify-self-start"
+        disabled={copyState === "copying"}
+        onClick={() => void copyPrompt()}
+      >
+        <Copy size={15} aria-hidden /> Copy recovery prompt
+      </button>
+      {copyState === "copied" && <p className="text-sm" role="status">Copied. Paste the prompt into your AI chat.</p>}
+      {copyState === "manual" && (
+        <>
+          <p className="text-sm" role="status">Clipboard unavailable. Select and copy the prompt below.</p>
+          <textarea
+            className="input"
+            aria-label="Recovery prompt"
+            rows={5}
+            autoFocus
+            readOnly
+            value={prompt}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function ImportClient() {
   const { saveProgram } = useLocalData();
   const navigate = useNavigate();
@@ -64,6 +116,7 @@ export function ImportClient() {
   const [userExercises, setUserExercises] = useState<UserExerciseDocument[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isReadingFile, setIsReadingFile] = useState(false);
+  const [isValidating, setIsValidating] = useState(false);
   const [fileError, setFileError] = useState<{ reason: "too-large" | "backup" | "read"; message: string } | null>(null);
   const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
   const fileRequestId = useRef(0);
@@ -71,6 +124,13 @@ export function ImportClient() {
   useEffect(() => () => {
     fileRequestId.current += 1;
   }, []);
+
+  function updateSource(text: string, fileName: string | null = null) {
+    setJson(text);
+    setParseError(null);
+    setFileError(null);
+    setLoadedFileName(fileName);
+  }
 
   async function handleFileSelection(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -90,10 +150,7 @@ export function ImportClient() {
       return;
     }
 
-    setJson(result.text);
-    setParseError(null);
-    setFileError(null);
-    setLoadedFileName(result.fileName);
+    updateSource(result.text, result.fileName);
   }
 
   const unresolvedItems = useMemo<ResolutionItem[]>(
@@ -159,6 +216,7 @@ export function ImportClient() {
 
   async function handleValidate() {
     setParseError(null);
+    setIsValidating(true);
     try {
       const [aliases, userExs] = await Promise.all([
         aliasRepo.list(),
@@ -193,6 +251,8 @@ export function ImportClient() {
         setRecoveryReason("syntax");
         setParseError(err instanceof Error ? err.message : "Parse error");
       }
+    } finally {
+      setIsValidating(false);
     }
   }
 
@@ -354,70 +414,66 @@ export function ImportClient() {
 
   if (step === "paste") {
     return (
-      <div className="stack">
-        <PageHeader title="Import" description="Add a routine from your AI chat or a JSON file." />
-        <div className="stack" style={{ gap: 8 }}>
-          <label className="text-sm font-semibold" htmlFor="routine-file">Choose JSON file</label>
-          <input
-            id="routine-file"
-            className="routine-file-picker"
-            type="file"
-            accept=".json,application/json"
-            onChange={(event) => void handleFileSelection(event)}
-          />
+      <div>
+        <PageHeader title="Import" description="Paste a routine from your AI chat or choose a JSON file. Review it before saving." />
+        <div className="panel stack" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="routine-json" className="text-sm font-semibold">Routine JSON</label>
+            <label htmlFor="routine-file" className="button secondary relative focus-within:outline-2 focus-within:outline-offset-2">
+              <FileUp size={16} aria-hidden /> Choose JSON file
+              <input
+                id="routine-file"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                type="file"
+                accept=".json,application/json"
+                disabled={isValidating}
+                onChange={(event) => void handleFileSelection(event)}
+              />
+            </label>
+          </div>
           {isReadingFile && <p className="text-sm muted" role="status">Reading file…</p>}
-          {loadedFileName && <p className="text-sm muted" role="status">Loaded {loadedFileName}</p>}
+          {loadedFileName && <p className="text-sm muted" role="status" style={{ overflowWrap: "anywhere" }}>Loaded {loadedFileName}</p>}
           {fileError && (
             <p className="text-sm" role="alert" style={{ color: "var(--bad, red)" }}>
               {fileError.message}{fileError.reason === "backup" && <> <Link to="/settings" className="underline">Settings</Link></>}
             </p>
           )}
-        </div>
-        <label htmlFor="routine-json" className="text-sm font-semibold">Routine JSON</label>
-        <textarea
-          id="routine-json"
-          spellCheck={false}
-          className="input font-mono text-sm"
-          rows={12}
-          style={{ minHeight: 220, resize: "vertical" }}
-          aria-describedby="routine-json-count"
-          aria-label="Routine JSON"
-          value={json}
-          placeholder='{ "program_name": "...", "days": [...] }'
-          onChange={(e) => setJson(e.target.value)}
-          disabled={isReadingFile}
-        />
-        <p id="routine-json-count" className="text-xs muted">
-          {json ? json.split("\n").length : 0} {json && !json.includes("\n") ? "line" : "lines"} · {json.length} {json.length === 1 ? "character" : "characters"}
-        </p>
-        {parseError && (
-          <div className="import-error stack" role="alert" style={{ gap: 10 }}>
-            <p className="text-sm" style={{ color: "var(--bad, red)", fontWeight: 600 }}>
-              {parseError}
+          <textarea
+            id="routine-json"
+            spellCheck={false}
+            className="input"
+            rows={12}
+            style={{ fontFamily: "var(--font-mono)", fontSize: 13, lineHeight: 1.55, minHeight: 220, resize: "vertical" }}
+            aria-describedby={parseError ? "routine-json-count routine-json-error" : "routine-json-count"}
+            aria-invalid={!!parseError}
+            value={json}
+            placeholder="Paste your routine JSON here…"
+            onChange={(e) => updateSource(e.target.value)}
+            disabled={isReadingFile || isValidating}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p id="routine-json-count" className="text-xs muted tabular-nums">
+              {json ? json.split("\n").length : 0} {json && !json.includes("\n") ? "line" : "lines"} · {json.length} {json.length === 1 ? "character" : "characters"}
             </p>
             <button
               type="button"
               className="button"
-              onClick={() => {
-                const prompt = buildRecoveryPrompt(recoveryReason, parseError ?? undefined);
-                void navigator.clipboard.writeText(prompt).catch(() => {});
-              }}
+              disabled={!json.trim() || isReadingFile || isValidating}
+              onClick={() => void handleValidate()}
             >
-              <Copy size={14} /> Copy recovery prompt for your AI chat
+              {isValidating ? "Validating…" : "Validate →"}
             </button>
-            <p className="text-xs muted">
-              Paste this back into the same ChatGPT/Claude conversation to ask for a clean JSON re-emit.
-            </p>
           </div>
+        </div>
+        {parseError && <ImportErrorHelp reason={recoveryReason} message={parseError} />}
+        {!json.trim() && !isReadingFile && (
+          <p className="mt-4 flex flex-wrap items-center gap-2 text-sm muted">
+            Need a routine?
+            <Link to="/prompts" className="inline-flex items-center gap-1.5 min-h-10 font-medium" style={{ color: "var(--accent)" }}>
+              <Wand2 size={16} aria-hidden /> Open Prompt Studio
+            </Link>
+          </p>
         )}
-        <button
-          type="button"
-          className={parseError ? "button secondary" : "button"}
-          disabled={!json.trim() || isReadingFile}
-          onClick={() => void handleValidate()}
-        >
-          Validate →
-        </button>
       </div>
     );
   }

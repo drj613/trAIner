@@ -2,8 +2,9 @@
 import { ProgressScreenStyles } from "../analysis/ProgressScreenStyles";
 import { PageHeader } from "@/components/app/PageHeader";
 
-import { useEffect, useState } from "react";
-import { Pencil } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { LockKeyhole, Pencil, UserRound, Wand2 } from "lucide-react";
 import { useLocalData } from "@/components/app/LocalDataProvider";
 import { logRepo } from "@/lib/storage/logRepo";
 import { bodyweightRepo } from "@/lib/storage/bodyweightRepo";
@@ -23,6 +24,21 @@ type EditingSection =
   | "injuries" | "equipment" | "schedule" | "preferences"
   | null;
 
+const listFields = ["goals", "history", "equipment", "schedule", "preferences", "injuries"] as const;
+type ListField = typeof listFields[number];
+
+// Saving the form also commits the last typed list item, even without pressing Add.
+function includePendingItems(draft: ProfileDocument, data: FormData): ProfileDocument {
+  const result = { ...draft };
+  for (const key of listFields) {
+    const value = data.get(key);
+    if (typeof value !== "string" || !value.trim()) continue;
+    const items = draft[key] ?? (key === "injuries" ? draft.constraints : []);
+    if (!items.includes(value.trim())) result[key] = [...items, value.trim()];
+  }
+  return result;
+}
+
 function initials(name: string): string {
   return name
     .split(/\s+/)
@@ -36,18 +52,21 @@ function PrimaryGoalSelect({ value, onChange }: {
   onChange: (goal: TrainingGoal | undefined) => void;
 }) {
   return (
-    <select
-      aria-label="Primary training goal"
-      className="input"
-      style={{ fontSize: 12, padding: "4px 8px", marginBottom: 8, display: "block" }}
-      value={value ?? ""}
-      onChange={(e) => onChange((e.target.value || undefined) as TrainingGoal | undefined)}
-    >
-      <option value="">No primary goal</option>
-      {TRAINING_GOALS.map((g) => (
-        <option key={g} value={g}>{GOAL_LABELS[g]}</option>
-      ))}
-    </select>
+    <>
+      <p className="text-xs muted mb-2">Choose a primary goal for routine analysis. Rank the goals for your prompt below.</p>
+      <select
+        aria-label="Primary training goal"
+        className="input"
+        style={{ marginBottom: 10 }}
+        value={value ?? ""}
+        onChange={(e) => onChange((e.target.value || undefined) as TrainingGoal | undefined)}
+      >
+        <option value="">No primary goal</option>
+        {TRAINING_GOALS.map((g) => (
+          <option key={g} value={g}>{GOAL_LABELS[g]}</option>
+        ))}
+      </select>
+    </>
   );
 }
 
@@ -55,10 +74,10 @@ function ChipList({ items }: { items: string[] }) {
   if (!items.length) return <p className="muted text-xs">None recorded</p>;
   return (
     <div className="flex flex-wrap gap-1.5">
-      {items.map((item) => (
+      {items.map((item, index) => (
         <span
-          key={item}
-          className="text-xs px-2 py-0.5 rounded-full"
+          key={index}
+          className="text-xs px-2 py-0.5 rounded min-w-0 [overflow-wrap:anywhere]"
           style={{
             background: "var(--bg-3)",
             border: "1px solid var(--line)",
@@ -75,12 +94,14 @@ function ChipList({ items }: { items: string[] }) {
 function EditableChips({
   items,
   onChange,
+  field,
   placeholder = "Add item…",
   inputAriaLabel,
   addButtonAriaLabel,
 }: {
   items: string[];
   onChange: (items: string[]) => void;
+  field: ListField;
   placeholder?: string;
   inputAriaLabel?: string;
   addButtonAriaLabel?: string;
@@ -96,11 +117,11 @@ function EditableChips({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5 empty:hidden">
         {items.map((item) => (
           <span
             key={item}
-            className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full"
+            className="flex items-center gap-1 text-xs pl-2 rounded min-w-0 [overflow-wrap:anywhere]"
             style={{
               background: "var(--bg-3)",
               border: "1px solid var(--line)",
@@ -112,30 +133,32 @@ function EditableChips({
               type="button"
               aria-label={`Remove ${item}`}
               onClick={() => onChange(items.filter((i) => i !== item))}
-              style={{ color: "var(--fg-3)", lineHeight: 1, padding: "0 1px" }}
+              style={{ color: "var(--fg-3)", lineHeight: 1, minWidth: 32, fontSize: 16 }}
             >
               ×
             </button>
           </span>
         ))}
-        {items.length === 0 && (
-          <span className="text-xs muted">No items yet</span>
-        )}
       </div>
       <div className="flex gap-1">
         <input
-          className="input flex-1"
-          style={{ fontSize: 12, padding: "3px 7px" }}
+          className="input flex-1 min-w-0"
+          name={field}
           value={input}
           placeholder={placeholder}
           aria-label={inputAriaLabel}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addItem()}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            addItem();
+          }}
         />
         <button
           type="button"
           className="button secondary"
           style={{ fontSize: 12, padding: "2px 8px" }}
+          disabled={!input.trim() || items.includes(input.trim())}
           aria-label={addButtonAriaLabel}
           onClick={addItem}
         >
@@ -219,14 +242,12 @@ function ProfileCard({
   label,
   editing,
   onEdit,
-  onSave,
   onCancel,
   children,
 }: {
   label: string;
   editing?: boolean;
   onEdit?: () => void;
-  onSave?: () => void;
   onCancel?: () => void;
   children: React.ReactNode;
 }) {
@@ -237,10 +258,9 @@ function ProfileCard({
         {editing ? (
           <div className="flex gap-1">
             <button
-              type="button"
+              type="submit"
               className="button"
               style={{ padding: "2px 8px", fontSize: 12 }}
-              onClick={onSave}
             >
               Save
             </button>
@@ -279,6 +299,8 @@ export function ProfileClient() {
   const [draft, setDraft] = useState<ProfileDocument | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [justCreated, setJustCreated] = useState(false);
+  const studioLink = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     logRepo.list().then((logs) => {
@@ -292,6 +314,10 @@ export function ProfileClient() {
   }, []);
 
   const isCreating = !loading && !profile;
+
+  useEffect(() => {
+    if (justCreated && !isCreating) studioLink.current?.focus();
+  }, [justCreated, isCreating]);
 
   useEffect(() => {
     if (isCreating) {
@@ -311,6 +337,8 @@ export function ProfileClient() {
   }, [isCreating]);
 
   function startEdit(section: EditingSection) {
+    setSaveError(null);
+    setJustCreated(false);
     setDraft({ ...profile! });
     setEditingSection(section);
   }
@@ -318,13 +346,23 @@ export function ProfileClient() {
   function cancelEdit() {
     setEditingSection(null);
     setDraft(null);
+    setSaveError(null);
   }
 
-  async function saveEdit() {
-    if (!draft) return;
-    await saveProfile(draft);
-    setEditingSection(null);
-    setDraft(null);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await saveProfile(includePendingItems(draft, new FormData(event.currentTarget)));
+      if (isCreating) setJustCreated(true);
+      else cancelEdit();
+    } catch {
+      setSaveError("Failed to save profile. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (loading) return <p className="muted">Loading profile…</p>;
@@ -332,46 +370,39 @@ export function ProfileClient() {
   if (isCreating) {
     if (!draft) return null;
 
-    const saveNewProfile = async () => {
-      if (!draft) return;
-      setSaving(true);
-      setSaveError(null);
-      try {
-        await saveProfile(draft);
-      } catch {
-        setSaveError("Failed to save profile. Please try again.");
-        setSaving(false);
-      }
-    };
-
     return (
-      <div className="stack progress-screen">
-      <ProgressScreenStyles />
-        <PageHeader title="Profile" description="Set up your training profile" action={
-          <button
-            type="button"
-            className="button"
-            disabled={saving}
-            style={{ padding: "4px 14px", fontSize: 12 }}
-            onClick={() => void saveNewProfile()}
-          >
-            {saving ? "Saving…" : "Save profile"}
-          </button>
-        } />
-        {saveError && (
-          <p style={{ color: "var(--bad)", fontSize: 12, margin: 0 }}>{saveError}</p>
-        )}
-
-        <div className="panel">
-          <p className="tx-up mb-2" style={sectionLabelStyle}>Name</p>
-          <input
-            className="input w-full"
-            style={{ fontSize: 14, padding: "5px 9px" }}
-            placeholder="Your name"
-            autoFocus
-            value={draft.name}
-            onChange={(e) => setDraft((d) => d && { ...d, name: e.target.value })}
-          />
+      <form className="stack progress-screen" onSubmit={save} style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+        <ProgressScreenStyles />
+        <PageHeader title="Profile" description="Add the details that matter to your training. You can choose what to include in Prompt Studio." />
+        <div className="panel grid gap-4 sm:grid-cols-3">
+          <label className="grid gap-2 min-w-0">
+            <span style={sectionLabelStyle}>Name</span>
+            <input
+              className="input"
+              placeholder="Your name"
+              value={draft.name}
+              onChange={(e) => setDraft((d) => d && { ...d, name: e.target.value })}
+            />
+          </label>
+          <label className="grid gap-2 min-w-0">
+            <span style={sectionLabelStyle}>Training experience</span>
+            <input
+              className="input"
+              placeholder="e.g. 3 years, intermediate"
+              value={draft.trainingAge}
+              onChange={(e) => setDraft((d) => d && { ...d, trainingAge: e.target.value })}
+            />
+          </label>
+          <label className="grid gap-2 min-w-0">
+            <span style={sectionLabelStyle}>Training days per week</span>
+            <select
+              className="input"
+              value={draft.defaultDaysPerWeek}
+              onChange={(e) => setDraft((d) => d && { ...d, defaultDaysPerWeek: Number(e.target.value) })}
+            >
+              {[1, 2, 3, 4, 5, 6, 7].map(days => <option key={days} value={days}>{days}</option>)}
+            </select>
+          </label>
         </div>
 
         <div className="panel">
@@ -387,16 +418,33 @@ export function ProfileClient() {
         </div>
 
         <div className="panel">
+          <p className="tx-up mb-2" style={sectionLabelStyle}>Schedule</p>
+          <EditableChips
+            field="schedule"
+            inputAriaLabel="Schedule"
+            addButtonAriaLabel="Add schedule"
+            items={draft.schedule ?? []}
+            onChange={(schedule) => setDraft((d) => d && { ...d, schedule })}
+            placeholder="e.g. Weekdays after work, 45 minutes"
+          />
+        </div>
+
+        <div className="panel">
           <p className="tx-up mb-2" style={sectionLabelStyle}>Equipment access</p>
           <EditableChips
+            field="equipment"
             items={draft.equipment}
             onChange={(equipment) => setDraft((d) => d && { ...d, equipment })}
+            inputAriaLabel="Equipment"
+            addButtonAriaLabel="Add equipment"
+            placeholder="e.g. Dumbbells"
           />
         </div>
 
         <div className="panel">
           <p className="tx-up mb-2" style={sectionLabelStyle}>Exercises I like</p>
           <EditableChips
+            field="preferences"
             items={draft.preferences ?? []}
             onChange={(preferences) => setDraft((d) => d && { ...d, preferences })}
             placeholder="Add an exercise…"
@@ -408,37 +456,31 @@ export function ProfileClient() {
         <div className="panel">
           <p className="tx-up mb-2" style={sectionLabelStyle}>Injuries / limitations</p>
           <EditableChips
+            field="injuries"
             items={draft.injuries ?? []}
             onChange={(injuries) => setDraft((d) => d && { ...d, injuries })}
+            inputAriaLabel="Injury or limitation"
+            addButtonAriaLabel="Add injury or limitation"
+            placeholder="Add a limitation…"
           />
         </div>
 
-        <div className="panel">
-          <p className="tx-up mb-2" style={sectionLabelStyle}>Training age</p>
-          <input
-            className="input w-full"
-            style={{ fontSize: 12, padding: "3px 7px" }}
-            placeholder="e.g. 3 years, intermediate"
-            value={draft.trainingAge}
-            onChange={(e) => setDraft((d) => d && { ...d, trainingAge: e.target.value })}
-          />
+        <div
+          className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 py-3"
+          style={{ background: "var(--bg)", borderTop: "1px solid var(--line)", paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
+        >
+          {saveError ? (
+            <p className="text-sm" role="alert" style={{ color: "var(--bad)" }}>{saveError}</p>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs muted">
+              <LockKeyhole size={14} aria-hidden /> Stored on this device
+            </p>
+          )}
+          <button type="submit" className="button" disabled={saving}>
+            {saving ? "Saving…" : "Save profile"}
+          </button>
         </div>
-
-        <div className="panel">
-          <p className="tx-up mb-2" style={sectionLabelStyle}>Default days / week</p>
-          <input
-            type="number"
-            min={1}
-            max={7}
-            className="input w-full"
-            style={{ fontSize: 12, padding: "3px 7px" }}
-            value={draft.defaultDaysPerWeek}
-            onChange={(e) =>
-              setDraft((d) => d && { ...d, defaultDaysPerWeek: Number(e.target.value) })
-            }
-          />
-        </div>
-      </div>
+      </form>
     );
   }
 
@@ -448,9 +490,18 @@ export function ProfileClient() {
   const bodyHasData = Object.values(body).some((v) => v && v !== "—");
 
   return (
-    <div className="stack progress-screen">
+    <form className="stack progress-screen" onSubmit={save} style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
       <ProgressScreenStyles />
-      <PageHeader title="Profile" />
+      {saveError && <p role="alert" style={{ color: "var(--bad)" }}>{saveError}</p>}
+      <PageHeader
+        title="Profile"
+        description={justCreated && <span role="status">Profile saved. Choose which details to include in your prompt.</span>}
+        action={!editingSection && (
+          <Link ref={studioLink} to="/prompts" className={justCreated ? "button" : "button secondary"}>
+            <Wand2 size={16} aria-hidden /> Open Prompt Studio
+          </Link>
+        )}
+      />
       {/* Avatar header */}
       <div className="flex items-center gap-3">
         <div
@@ -464,53 +515,49 @@ export function ProfileClient() {
             fontSize: 16,
           }}
         >
-          {initials(editingSection === "name" && draft ? draft.name : profile.name)}
+          {initials(editingSection === "name" && draft ? draft.name : profile.name) || <UserRound size={20} aria-hidden />}
         </div>
         <div className="flex-1 min-w-0">
           {editingSection === "name" && draft ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
-                className="input flex-1"
+                className="input flex-1 min-w-28"
+                aria-label="Name"
                 style={{ fontSize: 14, fontWeight: 600, padding: "3px 7px" }}
                 value={draft.name}
                 autoFocus
                 onChange={(e) =>
                   setDraft((d) => d && { ...d, name: e.target.value })
                 }
-                onKeyDown={(e) => e.key === "Enter" && void saveEdit()}
               />
               <button
-                type="button"
+                type="submit"
                 className="button"
                 style={{ padding: "2px 8px", fontSize: 12 }}
-                onClick={() => void saveEdit()}
               >
                 Save
               </button>
               <button
                 type="button"
-                className="button"
-                style={{ padding: "2px 8px", fontSize: 12, opacity: 0.6 }}
+                className="button secondary"
+                style={{ padding: "2px 8px", fontSize: 12 }}
                 onClick={cancelEdit}
               >
                 Cancel
               </button>
             </div>
           ) : (
-            <>
-              <p className="font-semibold text-base">{profile.name}</p>
-
-            </>
+            <p className="font-semibold text-base" style={{ overflowWrap: "anywhere" }}>{profile.name || "Your profile"}</p>
           )}
         </div>
-        {editingSection !== "name" && (
+        {!editingSection && (
           <button
             type="button"
-            className="p-1 rounded opacity-40 hover:opacity-100 transition-opacity"
+            className="btn ghost"
             aria-label="Edit name"
             onClick={() => startEdit("name")}
           >
-            <Pencil size={12} />
+            <Pencil size={14} aria-hidden /> Edit
           </button>
         )}
       </div>
@@ -523,7 +570,6 @@ export function ProfileClient() {
         label="Body"
         editing={editingSection === "body"}
         onEdit={() => startEdit("body")}
-        onSave={() => void saveEdit()}
         onCancel={cancelEdit}
       >
         {editingSection === "body" && draft ? (
@@ -542,29 +588,25 @@ export function ProfileClient() {
         label="Training history"
         editing={editingSection === "history"}
         onEdit={() => startEdit("history")}
-        onSave={() => void saveEdit()}
         onCancel={cancelEdit}
       >
         {editingSection === "history" && draft ? (
           <div className="flex flex-col gap-3">
             <EditableChips
+              field="history"
+              inputAriaLabel="Training history"
+              addButtonAriaLabel="Add training history"
               items={draft.history ?? []}
               onChange={(history) => setDraft((d) => d && { ...d, history })}
             />
             <div>
-              <label
-                style={{
-
-                  fontSize: 12,
-                  color: "var(--fg-3)",
-
-                }}
-              >
+              <label htmlFor="training-age" className="text-xs muted">
                 Training age
               </label>
               <input
                 className="input w-full"
                 style={{ fontSize: 12, padding: "3px 7px", marginTop: 2 }}
+                id="training-age"
                 value={draft.trainingAge}
                 placeholder="e.g. 3 years"
                 onChange={(e) =>
@@ -574,7 +616,7 @@ export function ProfileClient() {
             </div>
           </div>
         ) : (
-          <ChipList items={profile.history ?? [profile.trainingAge].filter(Boolean)} />
+          <ChipList items={[profile.trainingAge, ...(profile.history ?? [])].filter(Boolean)} />
         )}
       </ProfileCard>
 
@@ -582,7 +624,6 @@ export function ProfileClient() {
         label="Goals"
         editing={editingSection === "goals"}
         onEdit={() => startEdit("goals")}
-        onSave={() => void saveEdit()}
         onCancel={cancelEdit}
       >
         {editingSection === "goals" && draft ? (
@@ -612,11 +653,13 @@ export function ProfileClient() {
         label="Injuries / limitations"
         editing={editingSection === "injuries"}
         onEdit={() => startEdit("injuries")}
-        onSave={() => void saveEdit()}
         onCancel={cancelEdit}
       >
         {editingSection === "injuries" && draft ? (
           <EditableChips
+            field="injuries"
+            inputAriaLabel="Injury or limitation"
+            addButtonAriaLabel="Add injury or limitation"
             items={draft.injuries ?? draft.constraints}
             onChange={(injuries) => setDraft((d) => d && { ...d, injuries })}
           />
@@ -629,11 +672,13 @@ export function ProfileClient() {
         label="Equipment access"
         editing={editingSection === "equipment"}
         onEdit={() => startEdit("equipment")}
-        onSave={() => void saveEdit()}
         onCancel={cancelEdit}
       >
         {editingSection === "equipment" && draft ? (
           <EditableChips
+            field="equipment"
+            inputAriaLabel="Equipment"
+            addButtonAriaLabel="Add equipment"
             items={draft.equipment}
             onChange={(equipment) => setDraft((d) => d && { ...d, equipment })}
           />
@@ -646,27 +691,23 @@ export function ProfileClient() {
         label="Schedule"
         editing={editingSection === "schedule"}
         onEdit={() => startEdit("schedule")}
-        onSave={() => void saveEdit()}
         onCancel={cancelEdit}
       >
         {editingSection === "schedule" && draft ? (
           <div className="flex flex-col gap-3">
             <EditableChips
+              field="schedule"
+              inputAriaLabel="Schedule"
+              addButtonAriaLabel="Add schedule"
               items={draft.schedule ?? []}
               onChange={(schedule) => setDraft((d) => d && { ...d, schedule })}
             />
             <div>
-              <label
-                style={{
-
-                  fontSize: 12,
-                  color: "var(--fg-3)",
-
-                }}
-              >
+              <label htmlFor="training-days" className="text-xs muted">
                 Default days/week
               </label>
               <input
+                id="training-days"
                 type="number"
                 min={1}
                 max={7}
@@ -683,7 +724,7 @@ export function ProfileClient() {
           </div>
         ) : (
           <ChipList
-            items={profile.schedule ?? [`${profile.defaultDaysPerWeek} days/week`]}
+            items={[`${profile.defaultDaysPerWeek} days/week`, ...(profile.schedule ?? [])]}
           />
         )}
       </ProfileCard>
@@ -692,11 +733,11 @@ export function ProfileClient() {
         label="Exercises I like"
         editing={editingSection === "preferences"}
         onEdit={() => startEdit("preferences")}
-        onSave={() => void saveEdit()}
         onCancel={cancelEdit}
       >
         {editingSection === "preferences" && draft ? (
           <EditableChips
+            field="preferences"
             items={draft.preferences ?? []}
             onChange={(preferences) =>
               setDraft((d) => d && { ...d, preferences })
@@ -709,6 +750,6 @@ export function ProfileClient() {
           <ChipList items={profile.preferences ?? []} />
         )}
       </ProfileCard>
-    </div>
+    </form>
   );
 }

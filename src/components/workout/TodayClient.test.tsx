@@ -48,26 +48,26 @@ beforeEach(() => {
 });
 
 describe("TodayClient", () => {
-  it("shows profile setup banner when no profile exists", () => {
+  it("offers profile setup when no profile exists", () => {
     render(<MemoryRouter><TodayClient /></MemoryRouter>);
     expect(screen.getByText(/set up your Profile/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /go to profile/i })).toHaveAttribute("href", "/profile");
   });
 
-  it("does not show the banner when profile exists", () => {
+  it("shows saved details when a profile exists", () => {
     mockProfile = {
       id: "local-profile", name: "Alex", goals: [], equipment: [], constraints: [],
       trainingAge: "2 years", defaultDaysPerWeek: 4, updatedAt: "2026-01-01T00:00:00.000Z",
     };
     render(<MemoryRouter><TodayClient /></MemoryRouter>);
-    expect(screen.queryByText(/set up your Profile/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/your training details are saved/i)).toBeInTheDocument();
   });
 
   it("shows 3-step onboarding when no program exists", () => {
     render(<MemoryRouter><TodayClient /></MemoryRouter>);
-    expect(screen.getByText(/Fill out your Profile/i)).toBeInTheDocument();
-    expect(screen.getByText(/Choose a coach on Prompts/i)).toBeInTheDocument();
-    expect(screen.getByText(/Paste the AI/i)).toBeInTheDocument();
+    expect(screen.getByText(/Set up your profile/i)).toBeInTheDocument();
+    expect(screen.getByText(/Choose a coach in Prompt Studio/i)).toBeInTheDocument();
+    expect(screen.getByText(/Import your routine/i)).toBeInTheDocument();
   });
 
   it("marks step 1 done when profile exists", () => {
@@ -76,21 +76,22 @@ describe("TodayClient", () => {
       trainingAge: "2 years", defaultDaysPerWeek: 4, updatedAt: "2026-01-01T00:00:00.000Z",
     };
     render(<MemoryRouter><TodayClient /></MemoryRouter>);
-    const step1Link = screen.getByRole("link", { name: /Fill out your Profile/i });
+    const step1Link = screen.getByRole("link", { name: /Set up your profile/i });
     expect(step1Link.textContent).toMatch(/Done/);
   });
 
   it("marks step 2 done once a prompt has been copied", () => {
     localStorage.setItem("trainer-prompt-copied", "1");
     render(<MemoryRouter><TodayClient /></MemoryRouter>);
-    const step2Link = screen.getByRole("link", { name: /Choose a coach on Prompts/i });
+    const step2Link = screen.getByRole("link", { name: /Choose a coach in Prompt Studio/i });
     expect(step2Link.textContent).toMatch(/Done/);
+    expect(screen.getByRole("link", { name: /Import your routine/i })).toHaveAttribute("aria-current", "step");
     localStorage.removeItem("trainer-prompt-copied");
   });
 
   it("leaves step 2 unchecked when no prompt has been copied", () => {
     render(<MemoryRouter><TodayClient /></MemoryRouter>);
-    const step2Link = screen.getByRole("link", { name: /Choose a coach on Prompts/i });
+    const step2Link = screen.getByRole("link", { name: /Choose a coach in Prompt Studio/i });
     expect(step2Link.textContent).not.toMatch(/Done/);
   });
 });

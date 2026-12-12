@@ -48,6 +48,30 @@ describe("ProfileClient — no profile", () => {
     });
   });
 
+  it("offers a focused next step in Prompt Studio after saving the new profile", async () => {
+    mockSaveProfile.mockImplementationOnce(async (profile: ProfileDocument) => { mockProfile = profile; });
+    render(<MemoryRouter basename="/trAIner" initialEntries={["/trAIner/profile"]}><ProfileClient /></MemoryRouter>);
+    expect(screen.queryByRole("link", { name: /prompt studio/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Training days per week"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: /save profile/i }));
+    const link = await screen.findByRole("link", { name: /prompt studio/i });
+    expect(link).toHaveAttribute("href", "/trAIner/prompts");
+    await waitFor(() => expect(link).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent(/profile saved/i);
+    expect(mockProfile?.defaultDaysPerWeek).toBe(3);
+  });
+
+  it("keeps the draft on a failed save and offers a retry without leaving the form", async () => {
+    mockSaveProfile.mockRejectedValueOnce(new Error("write failed"));
+    render(<MemoryRouter><ProfileClient /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Alex" } });
+    fireEvent.click(screen.getByRole("button", { name: /save profile/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/try again/i);
+    expect(screen.getByLabelText("Name")).toHaveValue("Alex");
+    expect(screen.getByRole("button", { name: /save profile/i })).toBeEnabled();
+    expect(screen.queryByRole("link", { name: /prompt studio/i })).not.toBeInTheDocument();
+  });
+
   it("saves the selected primary training goal", async () => {
     render(<MemoryRouter><ProfileClient /></MemoryRouter>);
     fireEvent.change(screen.getByPlaceholderText(/your name/i), {
@@ -62,6 +86,19 @@ describe("ProfileClient — no profile", () => {
         expect.objectContaining({ primaryGoal: "strength" })
       );
     });
+  });
+
+  it("keeps pending entries when saving the profile directly", async () => {
+    render(<MemoryRouter><ProfileClient /></MemoryRouter>);
+    fireEvent.change(screen.getByPlaceholderText(/add goal/i), { target: { value: "Stronger squats" } });
+    fireEvent.change(screen.getByLabelText("Equipment"), { target: { value: "Bands" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add equipment" }));
+    fireEvent.change(screen.getByLabelText("Equipment"), { target: { value: " Dumbbells " } });
+    fireEvent.change(screen.getByLabelText("Injury or limitation"), { target: { value: "Wrist" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(mockSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
+      goals: ["Stronger squats"], equipment: ["Bands", "Dumbbells"], injuries: ["Wrist"],
+    })));
   });
 
   it("adds liked exercises while creating a profile", async () => {
@@ -119,6 +156,36 @@ function existingProfile(overrides: Partial<ProfileDocument> = {}): ProfileDocum
 }
 
 describe("ProfileClient — ranked goals (existing profile)", () => {
+  it("keeps typed entries when saving an individual section and never duplicates them", async () => {
+    mockProfile = existingProfile({ equipment: ["Barbell"] });
+    render(<MemoryRouter><ProfileClient /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Equipment access" }));
+    fireEvent.change(screen.getByLabelText("Equipment"), { target: { value: "Bench" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
+      equipment: ["Barbell", "Bench"],
+    })));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Equipment access" }));
+    fireEvent.change(screen.getByLabelText("Equipment"), { target: { value: "Barbell" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockSaveProfile).toHaveBeenLastCalledWith(expect.objectContaining({
+      equipment: ["Barbell"],
+    })));
+  });
+
+  it("shows the studio shortcut only outside of edits, with a visible name edit action", () => {
+    mockProfile = existingProfile();
+    render(<MemoryRouter><ProfileClient /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: /prompt studio/i })).toHaveAttribute("href", "/prompts");
+    const edit = screen.getByRole("button", { name: "Edit name" });
+    expect(edit).toHaveTextContent("Edit");
+    fireEvent.click(edit);
+    expect(screen.getByLabelText("Name")).toHaveValue("Alex");
+    expect(screen.queryByRole("link", { name: /prompt studio/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("link", { name: /prompt studio/i })).toBeInTheDocument();
+  });
+
   it("renders goals in stored rank order in the read-only view, with the primary goal badge above them", () => {
     mockProfile = existingProfile({ primaryGoal: "strength" });
     render(<MemoryRouter><ProfileClient /></MemoryRouter>);

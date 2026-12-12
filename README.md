@@ -21,10 +21,14 @@ standalone dataset. See [NOTICE](NOTICE) for details.
 
 ### Getting started
 
-1. Open the app and go to **Prompts** — copy the prompt template and paste it into any external LLM (ChatGPT, Claude, etc.).
-2. Describe your goals, schedule, and available equipment. The LLM returns a JSON workout program.
-3. Go to **Import**, paste the JSON, and step through exercise resolution. The app maps exercises to its built-in catalog and flags any it can't match so you can pick alternatives.
-4. Your program appears under **Routines**. Browse days, edit sets/reps, and reorder exercises inline.
+Already have a routine? Choose **Import** to paste or upload its JSON, or **Routines → New routine** to build it manually.
+
+1. Fill in **Profile** with your goals, available equipment and schedule. You can also start without a profile.
+2. Open **Prompt Studio**. Describe the routine you want, choose one or more coaches and select which profile details to share. **Preview** shows the exact text that **Copy prompt** puts on your clipboard.
+3. Paste the prompt into your AI chat. Discuss the plan, then send `GENERATE IT` in all caps when you want the routine JSON.
+4. Go to **Import**, paste the JSON and review the exercise matches. Save the routine to find it in **Routines**.
+
+The studio keeps your draft in memory as you move between screens. Reloading the app or choosing **Reset prompt** clears the draft. Save a preset to reuse coach selections, edited instructions, field choices and optional coaching. Your routine brief and temporary injuries belong only to the current draft.
 
 ### Logging a workout
 

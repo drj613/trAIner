@@ -1,6 +1,8 @@
 "use client";
 import { ProgressScreenStyles } from "../analysis/ProgressScreenStyles";
 
+import { FileInput, ListPlus, WandSparkles } from "lucide-react";
+import { TrainingLogArt } from "./TrainingLogArt";
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader } from "@/components/app/PageHeader";
@@ -437,6 +439,28 @@ export function RoutinesIndexClient() {
 
   if (loading) return <p className="muted">Loading routines…</p>;
 
+  if (!programs.length) {
+    return (
+      <>
+        <PageHeader title="Routines" />
+        <section className="setup-guide">
+          <div className="setup-intro">
+            <div>
+              <h2>Your routine library is empty</h2>
+              <p>Build a routine from scratch, import a plan or design one in your AI chat.</p>
+            </div>
+            <TrainingLogArt />
+          </div>
+          <div className="flex flex-wrap gap-3 p-5">
+            <Link to="/programs/new" className="button"><ListPlus size={17} aria-hidden />New routine</Link>
+            <Link to="/import" className="button secondary"><FileInput size={16} aria-hidden />Import JSON</Link>
+            <Link to="/prompts" className="button secondary"><WandSparkles size={16} aria-hidden />Open Prompt Studio</Link>
+          </div>
+        </section>
+      </>
+    );
+  }
+
   const active = programs.find((p) => programStatus(p) === "active");
   const others = programs.filter((p) => programStatus(p) !== "active");
   const filtered =
@@ -520,6 +544,7 @@ export function RoutinesIndexClient() {
           return (
             <button
               key={k}
+              aria-pressed={isActive}
               type="button"
               onClick={() => setFilter(k)}
               style={{

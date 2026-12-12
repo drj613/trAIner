@@ -17,6 +17,7 @@ import { LibraryClient } from "@/components/catalog/LibraryClient";
 import { ImportClient } from "@/components/import/ImportClient";
 import { ProfileClient } from "@/components/profile/ProfileClient";
 import { SettingsClient } from "@/components/app/SettingsClient";
+import { PromptDraftProvider } from "@/components/prompts/PromptDraft";
 import { PromptBuilderClient } from "@/components/prompts/PromptBuilderClient";
 import { requestPersistence } from "@/lib/storage/persistence";
 
@@ -46,25 +47,27 @@ export default function App() {
     <BrowserRouter basename="/trAIner" future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ThemeProvider>
         <LocalDataProvider>
-          <AppShell>
-            <Routes>
-              <Route path="/" element={<Navigate to="/today" replace />} />
-              <Route path="/today" element={<TodayClient />} />
-              <Route path="/programs" element={<RoutinesIndexClient />} />
-              <Route path="/programs/new" element={<RoutineBuilderClient />} />
-              <Route path="/programs/:id" element={<ProgramDetailRoute />} />
-              <Route path="/programs/:id/edit" element={<EditRoute />} />
-              <Route path="/programs/:id/days/:dayId" element={<WorkoutDayRoute />} />
-              <Route path="/programs/:id/diff" element={<DiffPage />} />
-              <Route path="/programs/:id/map" element={<MapRoute />} />
-              <Route path="/history" element={<HistoryClient />} />
-              <Route path="/library" element={<LibraryClient />} />
-              <Route path="/import" element={<ImportClient />} />
-              <Route path="/profile" element={<ProfileClient />} />
-              <Route path="/settings" element={<SettingsClient />} />
-              <Route path="/prompts" element={<PromptBuilderClient />} />
-            </Routes>
-          </AppShell>
+          <PromptDraftProvider>
+            <AppShell>
+              <Routes>
+                <Route path="/" element={<Navigate to="/today" replace />} />
+                <Route path="/today" element={<TodayClient />} />
+                <Route path="/programs" element={<RoutinesIndexClient />} />
+                <Route path="/programs/new" element={<RoutineBuilderClient />} />
+                <Route path="/programs/:id" element={<ProgramDetailRoute />} />
+                <Route path="/programs/:id/edit" element={<EditRoute />} />
+                <Route path="/programs/:id/days/:dayId" element={<WorkoutDayRoute />} />
+                <Route path="/programs/:id/diff" element={<DiffPage />} />
+                <Route path="/programs/:id/map" element={<MapRoute />} />
+                <Route path="/history" element={<HistoryClient />} />
+                <Route path="/library" element={<LibraryClient />} />
+                <Route path="/import" element={<ImportClient />} />
+                <Route path="/profile" element={<ProfileClient />} />
+                <Route path="/settings" element={<SettingsClient />} />
+                <Route path="/prompts" element={<PromptBuilderClient />} />
+              </Routes>
+            </AppShell>
+          </PromptDraftProvider>
         </LocalDataProvider>
       </ThemeProvider>
       <ServiceWorkerRegistration />

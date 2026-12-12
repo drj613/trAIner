@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { ImportClient } from "./ImportClient";
 import { getRenderableDays } from "@/lib/programs/overrides";
 import { exerciseCatalog } from "@/lib/catalog/exercises";
@@ -83,7 +84,7 @@ jest.mock("@/lib/import/parser", () => ({
 
 describe("ImportClient confirm step pluralization", () => {
   it("shows pasted line and character counts without changing the source", () => {
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
     const source = '{\n  "days": []\n}';
     fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: source } });
     expect(screen.getByText(`3 lines · ${source.length} characters`)).toBeInTheDocument();
@@ -92,7 +93,7 @@ describe("ImportClient confirm step pluralization", () => {
 
   it("does not use (s) suffixes in confirm step", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
+    render(<ImportClient />, { wrapper: MemoryRouter });
 
     // Reach the step this test is named after. Asserting on the paste step's
     // text could never have distinguished singular copy from "(s)" copy,
@@ -109,8 +110,8 @@ describe("ImportClient confirm step pluralization", () => {
   it("saves the structured edit from the review draft", async () => {
     mockSaveProgram.mockClear();
     const user = userEvent.setup();
-    render(<ImportClient />);
-    fireEvent.change(screen.getByPlaceholderText('{ "program_name": "...", "days": [...] }'), { target: { value: "{}" } });
+    render(<ImportClient />, { wrapper: MemoryRouter });
+    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: "{}" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.click(await screen.findByRole("button", { name: /^Select Day 1/ }));
     const setCount = await screen.findByLabelText("Sets");
@@ -124,8 +125,8 @@ describe("ImportClient confirm step pluralization", () => {
 
   it("reopens exercise resolution after adding an exercise in review", async () => {
     const user = userEvent.setup();
-    render(<ImportClient />);
-    fireEvent.change(screen.getByPlaceholderText('{ "program_name": "...", "days": [...] }'), { target: { value: "{}" } });
+    render(<ImportClient />, { wrapper: MemoryRouter });
+    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: "{}" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.click(await screen.findByRole("button", { name: /^Select Day 1/ }));
     await user.click(await screen.findByRole("button", { name: "Add exercise" }));
@@ -138,8 +139,8 @@ describe("ImportClient confirm step pluralization", () => {
   it("saves catalog identity selected in the review editor", async () => {
     mockSaveProgram.mockClear();
     const user = userEvent.setup();
-    render(<ImportClient />);
-    fireEvent.change(screen.getByPlaceholderText('{ "program_name": "...", "days": [...] }'), { target: { value: "{}" } });
+    render(<ImportClient />, { wrapper: MemoryRouter });
+    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: "{}" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.click(await screen.findByRole("button", { name: /^Select Day 1/ }));
     const catalogItem = exerciseCatalog[0];

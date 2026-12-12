@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { PromptDraftProvider } from "./PromptDraft";
 import { PromptBuilderClient } from "./PromptBuilderClient";
 import { DEFAULT_PERSONAS } from "@/lib/prompts/personas";
 import type { ProfileDocument, PromptPresetDocument } from "@/lib/programs/types";
@@ -64,7 +65,7 @@ beforeEach(() => {
 async function renderBuilder(showCoachChoices = true) {
   const result = render(
     <MemoryRouter>
-      <PromptBuilderClient />
+      <PromptDraftProvider><PromptBuilderClient /></PromptDraftProvider>
     </MemoryRouter>,
   );
   await act(async () => {});
@@ -357,7 +358,7 @@ describe("PromptBuilderClient presets", () => {
 
     render(
       <MemoryRouter>
-        <PromptBuilderClient />
+        <PromptDraftProvider><PromptBuilderClient /></PromptDraftProvider>
       </MemoryRouter>,
     );
 
@@ -437,7 +438,7 @@ describe("PromptBuilderClient section review", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     await renderBuilder();
     expect(screen.getByLabelText("Optional coaching")).not.toBeChecked();
-    expect(screen.getByText(/Discuss your routine first, then say GENERATE IT/)).toBeVisible();
+    expect(screen.getByText(/Discuss your routine first/)).toHaveTextContent("then say GENERATE IT");
     await clickAndSettle(screen.getByRole("button", { name: /copy prompt/i }));
     expect(writeText.mock.calls[0][0]).toMatch(/only when the athlete types.*GENERATE IT/i);
   });
@@ -470,4 +471,43 @@ test("keeps selected coach reference text collapsed initially", async () => {
   const coaches = section.querySelectorAll("details");
   expect(coaches.length).toBeGreaterThan(0);
   for (const coach of coaches) expect(coach).not.toHaveAttribute("open");
+});
+
+describe("Prompt Studio draft", () => {
+  it("combines a one-off request with temporary constraints even before a profile is saved", async () => {
+    mockProfile = undefined;
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    await renderBuilder(false);
+    fireEvent.change(screen.getByLabelText("Routine brief"), { target: { value: "  Four short sessions.  " } });
+    const input = screen.getByLabelText("Temporary injury");
+    fireEvent.change(input, { target: { value: "wrist" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const copy = screen.getByRole("button", { name: /copy prompt/i });
+    await clickAndSettle(copy);
+    expect(writeText.mock.calls[0][0]).toContain("## Routine request\nFour short sessions.");
+    expect(writeText.mock.calls[0][0]).toContain("- wrist");
+    expect(writeText.mock.calls[0][0]).not.toContain("## Profile");
+    fireEvent.click(screen.getByLabelText("Injuries"));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(input).toBeDisabled();
+    await clickAndSettle(copy);
+    expect(writeText.mock.calls[1][0]).not.toContain("wrist");
+    fireEvent.click(screen.getByLabelText("Injuries"));
+    await clickAndSettle(copy);
+    expect(writeText.mock.calls[2][0]).toContain("- wrist");
+  });
+
+  it("filters coaches by specialty without changing the chosen coaches", async () => {
+    await renderBuilder();
+    const search = screen.getByRole("searchbox", { name: "Search coaches" });
+    fireEvent.change(search, { target: { value: "competition" } });
+    expect(screen.getByRole("button", { name: /Powerlifting Specialist/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Linear Progression Coach/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Coach: Hypertrophy Methodologist")).toBeVisible();
+    fireEvent.change(search, { target: { value: "xyz123" } });
+    expect(screen.getByText(/No coaches match/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByRole("button", { name: /Hypertrophy Methodologist/ })).toHaveAttribute("aria-pressed", "true");
+  });
 });
