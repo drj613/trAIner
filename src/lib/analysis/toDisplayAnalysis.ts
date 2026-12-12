@@ -50,16 +50,18 @@ export function toDisplayAnalysis(result: AnalysisResult, durationMs: number): D
   const trainedVolumes = result.muscleVolumes.filter((m) => m.effectiveSets > 0);
 
   const dimNotes: Record<string, string> = {
-    volume: `${trainedVolumes.filter((m) => m.severity === "green").length} of ${trainedVolumes.length} muscles in MAV range`,
+    volume: `${trainedVolumes.filter((m) => m.severity === "green").length} of ${trainedVolumes.length} muscles in the scoring range`,
     session: result.sessions.length > 0
       ? `Sessions ${Math.min(...result.sessions.map((s) => s.estimatedMinutes))}–${Math.max(...result.sessions.map((s) => s.estimatedMinutes))} min`
       : "No sessions",
-    balance: `Push:pull ${b.pushPullRatio?.toFixed(2) ?? "—"}:1`,
-    periodization: result.periodization.peakDetected
-      ? "Peak week detected"
-      : result.periodization.deloadDetected
-        ? "Deload week detected"
-        : "No deload week present",
+    balance: `Push vs pull · ${formatRatio(b.pushPullRatio)}`,
+    periodization: result.periodization.weeksDetected < 2
+      ? "Single week"
+      : result.periodization.peakDetected
+        ? "Peak week detected"
+        : result.periodization.deloadDetected
+          ? "Deload week detected"
+          : "No final deload detected",
   };
 
   const gradedSet = new Set(result.goalScope.gradedDimensions);
@@ -72,6 +74,7 @@ export function toDisplayAnalysis(result: AnalysisResult, durationMs: number): D
   ];
 
   const muscles: MuscleDisplay[] = result.muscleVolumes.map((mv): MuscleDisplay => ({
+    muscle: mv.muscle,
     group: MUSCLE_LABEL[mv.muscle] ?? capitalize(mv.muscle.replace(/_/g, " ")),
     sets: mv.effectiveSets,
     mev: mv.landmarks.mev,
@@ -85,40 +88,36 @@ export function toDisplayAnalysis(result: AnalysisResult, durationMs: number): D
         : undefined,
   }));
 
-  const bt = BALANCE_TARGETS;
-  const ratios: RatioDisplay[] = [
-    {
-      id: "push_pull", label: "Push : Pull",
-      value: formatRatio(b.pushPullRatio),
-      verdict: ratioVerdict(b.pushPullRatio, bt.pushPull),
-      target: "0.67–1.0",
-      detail: b.pushPullRatio !== null && b.pushPullRatio > bt.pushPull.idealMax
-        ? "Slightly push-dominant. Add 2–3 sets of horizontal pull." : undefined,
-    },
-    {
-      id: "upper_lower", label: "Upper : Lower",
-      value: formatRatio(b.upperLowerRatio),
-      verdict: ratioVerdict(b.upperLowerRatio, bt.upperLower),
-      target: "0.8–1.2",
-    },
-    {
-      id: "quad_ham", label: "Quad : Ham",
-      value: formatRatio(b.quadHamRatio),
-      verdict: ratioVerdict(b.quadHamRatio, bt.quadHam),
-      target: "1.0–1.67",
-    },
-    {
-      id: "chest_back", label: "Chest : Back",
-      value: formatRatio(b.chestBackRatio),
-      verdict: ratioVerdict(b.chestBackRatio, bt.chestBack),
-      target: "0.67–1.0",
-      detail: b.chestBackRatio !== null && b.chestBackRatio < bt.chestBack.idealMin
-        ? "Back-emphasized — common and generally fine." : undefined,
-    },
+  function ratio(
+    id: string, first: string, second: string, value: number | null,
+    target: typeof BALANCE_TARGETS[keyof typeof BALANCE_TARGETS],
+  ): RatioDisplay {
+    return {
+      id, label: `${first} : ${second}`,
+      value: formatRatio(value),
+      verdict: ratioVerdict(value, target),
+      target: `${target.idealMin}–${target.idealMax}`,
+      emphasis: value === null ? undefined
+        : value < target.idealMin ? second
+        : value > target.idealMax ? first : undefined,
+    };
+  }
+
+  const ratios = [
+    ratio("push_pull", "Push", "Pull", b.pushPullRatio, BALANCE_TARGETS.pushPull),
+    ratio("upper_lower", "Upper", "Lower", b.upperLowerRatio, BALANCE_TARGETS.upperLower),
+    ratio("quad_ham", "Quads", "Hamstrings", b.quadHamRatio, BALANCE_TARGETS.quadHam),
+    ratio("chest_back", "Chest", "Back", b.chestBackRatio, BALANCE_TARGETS.chestBack),
   ];
 
   const sessions: SessionDisplay[] = result.sessions.map((s): SessionDisplay => ({
     day: s.dayTitle,
+    dayId: s.dayId,
+    weekNumber: s.weekNumber,
+    unmappedExercises: s.unmappedExercises,
+    directSets: Object.entries(s.muscleSetCounts).map(([key, sets]) => ({
+      group: MUSCLE_LABEL[key] ?? key, sets,
+    })),
     exercises: s.exerciseCount,
     sets: s.totalSets,
     workingSets: s.workingSets,

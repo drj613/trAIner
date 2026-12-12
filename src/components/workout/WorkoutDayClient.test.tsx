@@ -443,19 +443,15 @@ describe("WorkoutDayClient progression display", () => {
     expect(screen.queryByText("Progression")).not.toBeInTheDocument();
   });
 
-  it("renders each applies/rule entry when the program has progression", async () => {
+  it("keeps progression rules off the logging screen", async () => {
     (twoDay as { progression?: unknown }).progression = [
-      { applies: "Primary compounds", rule: "Add 2.5-5% load when top set hits RPE8 for all reps." },
-      { applies: "Hypertrophy accessories", rule: "Double progression: add reps, then +5-10% load and reset." },
+      { applies: "Primary compounds", rule: "Add load after all sets reach the top of the range." },
     ];
     try {
       renderOnDay("day-1");
       await screen.findByRole("heading", { level: 1, name: "Push Day" });
-      expect(await screen.findByText("Progression")).toBeInTheDocument();
-      expect(screen.getByText(/Primary compounds/)).toBeInTheDocument();
-      expect(screen.getByText(/Add 2\.5-5% load when top set hits RPE8 for all reps\./)).toBeInTheDocument();
-      expect(screen.getByText(/Hypertrophy accessories/)).toBeInTheDocument();
-      expect(screen.getByText(/Double progression: add reps, then \+5-10% load and reset\./)).toBeInTheDocument();
+      expect(screen.queryByText("Progression")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Primary compounds|Add load after/)).not.toBeInTheDocument();
     } finally {
       delete (twoDay as { progression?: unknown }).progression;
     }

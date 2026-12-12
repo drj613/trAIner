@@ -33,56 +33,27 @@ function WeekTabStrip({
   activeWeek: number;
   onSelect: (i: number) => void;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current;
+    const selected = el?.querySelector("button[aria-pressed=true]");
+    if (!el || !(selected instanceof HTMLElement)) return;
+    el.scrollLeft = selected.offsetLeft - (el.clientWidth - selected.offsetWidth) / 2;
+  }, [activeWeek]);
+
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "stretch",
-        padding: 0,
-        borderBottom: "1px solid var(--line)",
-        background: "var(--bg)",
-        flexShrink: 0,
-      }}
-    >
-      {weeks.map((wk, i) => {
-        const isCurrent = i === activeWeek;
-
-        return (
-          <button
-            key={wk.weekNumber}
-            onClick={() => onSelect(i)}
-            aria-label={`WK ${wk.weekNumber}`}
-            style={{
-              flex: 1,
-              padding: "8px 4px",
-              background: "transparent",
-              border: "none",
-              borderBottom: `2px solid ${isCurrent ? "var(--fg)" : "transparent"}`,
-              color: isCurrent ? "var(--fg)" : "var(--fg-2)",
-              cursor: "pointer",
-              fontFamily: "inherit",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 4,
-            }}
-          >
-            <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.04em" }}>
-              Week {wk.weekNumber}
-            </span>
-            <span
-              style={{
-
-                fontSize: 12,
-
-                color: isCurrent ? "var(--fg)" : "var(--fg-4)",
-              }}
-            >
-              {isCurrent ? "Selected" : "View week"}
-            </span>
-          </button>
-        );
-      })}
+    <div className="routine-weeks" ref={strip} role="group" aria-label="Routine weeks">
+      {weeks.map((wk, i) => (
+        <button
+          key={wk.weekNumber}
+          type="button"
+          onClick={() => onSelect(i)}
+          aria-label={`WK ${wk.weekNumber}`}
+          aria-pressed={i === activeWeek}
+        >
+          Wk {wk.weekNumber}
+        </button>
+      ))}
     </div>
   );
 }
@@ -394,7 +365,7 @@ export function ProgramDetailClient({ id }: { id: string }) {
   if (!program) return <p className="muted">Loading…</p>;
 
   return (
-    <div className="progress-screen" style={{ display: "flex", flexDirection: "column" }}>
+    <div className="progress-screen routine-overview" style={{ display: "flex", flexDirection: "column" }}>
       <ProgressScreenStyles />
       {/* Header */}
       <div style={{ padding: "0 0 8px", flexShrink: 0 }}>
@@ -425,27 +396,27 @@ export function ProgramDetailClient({ id }: { id: string }) {
         {currentLogs?.status === "error" && (
           <p role="alert">Could not load workout logs. Reload to find your next workout.</p>
         )}
-        {!!program.progression?.length && (
-          <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 6 }}>
-            <div style={{ fontSize: 12, marginBottom: 2 }}>
-              Progression
-            </div>
-            {program.progression.map((p, i) => (
-              <div key={i} style={{ marginTop: i === 0 ? 0 : 2 }}>
-                <strong style={{ color: "var(--fg-2)", fontWeight: 500 }}>{p.applies}</strong> → {p.rule}
-              </div>
-            ))}
-          </div>
-        )}
         {displayAnalysis && (
           <div style={{ marginTop: 8 }}>
             <RoutineAnalysisCard
+              key={program.id}
               analysis={displayAnalysis}
+              currentWeek={weeks[activeWeek]?.weekNumber}
+              days={days}
+              onViewWorkout={(dayId) => navigate(`/programs/${id}/days/${dayId}`)}
               goal={program.goal ?? "general"}
               onGoalChange={(g) => void handleGoalChange(g)}
               onOpenPrompt={() => setPromptOpen(true)}
             />
           </div>
+        )}
+        {!!program.progression?.length && (
+          <details className="routine-progression">
+            <summary>Progression</summary>
+            {program.progression.map(({ applies, rule }, i) => (
+              <p key={i}><strong>{applies}</strong><span>{rule}</span></p>
+            ))}
+          </details>
         )}
       </div>
 

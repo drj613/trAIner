@@ -2,7 +2,8 @@ import type { ProgramDay } from "@/lib/programs/types";
 import type { MuscleGroup, MuscleVolumeResult, Severity } from "./types";
 import { ALL_MUSCLE_GROUPS } from "./types";
 import { VOLUME_LANDMARKS } from "./thresholds";
-import { mapMuscleExpanded, getEffectiveSets } from "./muscles";
+import { mapMuscleExpanded, muscleLabels, getEffectiveSets } from "./muscles";
+import { effectiveWeekNumber } from "@/lib/programs/domain";
 import { resolveCountsTowardVolume } from "./volumeRole";
 
 export function countWeeklyVolume(
@@ -10,7 +11,15 @@ export function countWeeklyVolume(
   weekNumber = 1,
 ): Map<MuscleGroup, number> {
   const volumes = new Map<MuscleGroup, number>();
-  const weekDays = days.filter((d) => (d.weekNumber ?? 1) === weekNumber);
+  for (const { credit } of weeklyContributions(days, weekNumber)) {
+    for (const [group, sets] of credit) volumes.set(group, (volumes.get(group) ?? 0) + sets);
+  }
+  return volumes;
+}
+
+export function weeklyContributions(days: ProgramDay[], weekNumber: number) {
+  const contributions: { name: string; credit: Map<MuscleGroup, number> }[] = [];
+  const weekDays = days.filter(d => effectiveWeekNumber(d) === weekNumber);
 
   for (const day of weekDays) {
     for (const section of day.sections) {
@@ -20,15 +29,17 @@ export function countWeeklyVolume(
             continue;
           }
           const sets = getEffectiveSets(exercise);
-          addMuscleVolume(volumes, exercise.tags.primary, sets, 1.0);
-          addMuscleVolume(volumes, exercise.tags.secondary, sets, 0.5);
-          addMuscleVolume(volumes, exercise.tags.incidental, sets, 0.25);
+          const credit = new Map<MuscleGroup, number>();
+          addMuscleVolume(credit, exercise.tags.primary, sets, 1.0);
+          addMuscleVolume(credit, exercise.tags.secondary, sets, 0.5);
+          addMuscleVolume(credit, exercise.tags.incidental, sets, 0.25);
+          contributions.push({ name: exercise.name, credit });
         }
       }
     }
   }
 
-  return volumes;
+  return contributions;
 }
 
 const FULL_BODY_DISCOUNT = 0.5;
@@ -47,7 +58,7 @@ function addMuscleVolume(
   // Cross-tier addition is preserved: each tier is a separate call, so the
   // shared `volumes` map accumulates across tiers.
   const contributions = new Map<MuscleGroup, number>();
-  for (const label of muscles) {
+  for (const label of muscleLabels(muscles)) {
     const canonicals = mapMuscleExpanded(label);
     const factor = canonicals.length > 1 ? FULL_BODY_DISCOUNT : 1.0;
     for (const canonical of canonicals) {

@@ -1,476 +1,232 @@
 "use client";
 
-import { useState } from "react";
-import type { DisplayAnalysis } from "@/lib/analysis/types";
-import { TRAINING_GOALS, type TrainingGoal } from "@/lib/programs/types";
+import { useId, useState } from "react";
+import { ArrowUpRight, ChevronDown, ChartNoAxesColumn, Sparkles } from "lucide-react";
+import { buildRoutineReview, type RoutineReview } from "@/lib/analysis/routineReview";
+import { weeklyContributions } from "@/lib/analysis/volume";
+import { SESSION_LIMITS } from "@/lib/analysis/thresholds";
+import type { DisplayAnalysis, SessionDisplay } from "@/lib/analysis/types";
+import { TRAINING_GOALS, type ProgramDay, type TrainingGoal } from "@/lib/programs/types";
 import { GOAL_LABELS } from "@/lib/programs/routineMeta";
+import "./routine-analysis.css";
 
-type AnyStatus = "good" | "warn" | "bad" | "green" | "yellow" | "red" | "untrained";
-
-const STATUS_FG: Record<AnyStatus, string> = {
-  good:      "var(--good, #7fc77a)",
-  green:     "var(--good, #7fc77a)",
-  warn:      "var(--warn, #e6b664)",
-  yellow:    "var(--warn, #e6b664)",
-  bad:       "var(--bad, #e07b6a)",
-  red:       "var(--bad, #e07b6a)",
-  untrained: "var(--fg-4)",
-};
-
-const STATUS_BG: Record<AnyStatus, string> = {
-  good:      "rgba(127,199,122,0.10)",
-  green:     "rgba(127,199,122,0.10)",
-  warn:      "rgba(230,182,100,0.10)",
-  yellow:    "rgba(230,182,100,0.10)",
-  bad:       "rgba(224,123,106,0.10)",
-  red:       "rgba(224,123,106,0.10)",
-  untrained: "transparent",
-};
-
-function sc(s: string): string { return STATUS_FG[s as AnyStatus] ?? "var(--fg-3)"; }
-function sb(s: string): string { return STATUS_BG[s as AnyStatus] ?? "transparent"; }
-
-function ScoreBadge({ score, grade }: { score: number; grade: string }) {
-  const status = score >= 80 ? "good" : score >= 60 ? "warn" : "bad";
-  return (
-    <div style={{
-      width: 64, height: 44, borderRadius: 6, flexShrink: 0,
-      border: `2px solid ${sc(status)}`, background: sb(status),
-      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-    }}>
-      <span style={{ fontSize: 16, fontWeight: 700, lineHeight: 1, color: sc(status) }}>{grade}</span>
-      <span style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 2 }}>{score}/100</span>
-    </div>
-  );
-}
-
-function DimChip({
-  dim,
-  active,
-  onClick,
-}: {
-  dim: DisplayAnalysis["dimensions"][0];
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        flex: "0 0 auto", minWidth: 64, padding: "6px 8px",
-        background: active ? sb(dim.status) : "var(--bg-2)",
-        opacity: 1,
-        borderTop: `2px solid ${sc(dim.status)}`,
-        borderRight: `1px solid ${active ? sc(dim.status) : "var(--line)"}`,
-        borderBottom: `1px solid ${active ? sc(dim.status) : "var(--line)"}`,
-        borderLeft: `1px solid ${active ? sc(dim.status) : "var(--line)"}`,
-        borderRadius: "var(--r-sm, 4px)", cursor: "pointer",
-        fontFamily: "inherit", color: "var(--fg)", textAlign: "center",
-      }}
-    >
-      <div style={{ fontSize: 12, fontWeight: 700, color: sc(dim.status), lineHeight: 1 }}>{dim.score}</div>
-      <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 3 }}>
-        {dim.label}{dim.graded ? "" : " ·ref"}
-      </div>
-    </button>
-  );
-}
-
-function CoverageChip({ muscles, active, onClick }: {
-  muscles: DisplayAnalysis["muscles"];
-  active: boolean;
-  onClick: () => void;
-}) {
-  const trained = muscles.filter((m) => m.sets > 0).length;
-  const total = muscles.length;
-  const allTrained = trained === total;
-  const color = allTrained ? "var(--good)" : "var(--fg-3)";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        flex: "0 0 auto", minWidth: 64, padding: "6px 8px",
-        background: active ? "rgba(255,255,255,0.04)" : "var(--bg-2)",
-        borderTop: `2px solid ${color}`,
-        borderRight: `1px solid ${active ? "var(--fg-3)" : "var(--line)"}`,
-        borderBottom: `1px solid ${active ? "var(--fg-3)" : "var(--line)"}`,
-        borderLeft: `1px solid ${active ? "var(--fg-3)" : "var(--line)"}`,
-        borderRadius: "var(--r-sm, 4px)", cursor: "pointer",
-        fontFamily: "inherit", color: "var(--fg)", textAlign: "center",
-      }}
-    >
-      <div style={{ fontSize: 12, fontWeight: 700, color, lineHeight: 1 }}>
-        {trained}/{total}
-      </div>
-      <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 3 }}>Coverage</div>
-    </button>
-  );
-}
-
-function VolumeBars({ muscles }: { muscles: DisplayAnalysis["muscles"] }) {
-  const max = Math.ceil(Math.max(...muscles.map((m) => Math.max(m.sets, m.mrv))) * 1.05);
-  const pct = (v: number) => `${(v / max) * 100}%`;
-  return (
-    <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: 12, color: "var(--fg-3)", marginBottom: 6, paddingLeft: 0 }}>
-        <span>MEV (Minimum Effective Volume)</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 3 }}>
-          <span style={{ width: 12, height: 5, background: "var(--good)", opacity: 0.22, display: "inline-block" }} /> MAV (Maximum Adaptive Volume)
-        </span>
-        <span>MRV (Maximum Recoverable Volume)</span>
-      </div>
-      {muscles.map((m) => (
-        <div key={m.group} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-          <span style={{ width: 80, fontSize: 12, color: "var(--fg-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>{m.group}</span>
-          <div style={{ flex: 1, height: 14, position: "relative", background: "var(--bg)", border: "1px solid var(--line)", borderRadius: 2 }}>
-            <div style={{ position: "absolute", top: 0, bottom: 0, left: pct(m.mavLo), width: `calc(${pct(m.mavHi)} - ${pct(m.mavLo)})`, background: "var(--good)", opacity: 0.18 }} />
-            <div style={{ position: "absolute", top: -2, bottom: -2, left: pct(m.mev), width: 1.5, background: "var(--fg-4)" }} />
-            <div style={{ position: "absolute", top: -2, bottom: -2, left: pct(m.mrv), width: 1.5, background: "var(--bad)" }} />
-            <div style={{ position: "absolute", top: 2, bottom: 2, left: 0, width: pct(m.sets), background: sc(m.status), borderRadius: 1 }} />
-          </div>
-          <span style={{ width: 30, fontSize: 12, color: sc(m.status), textAlign: "right", fontWeight: 600, flexShrink: 0 }}>{m.sets}</span>
-        </div>
-      ))}
-      <div style={{ marginTop: 6, fontSize: 12, color: "var(--fg-3)", paddingLeft: 0 }}>
-        weekly effective sets · primary 1.0 · secondary 0.5 · incidental 0.25
-      </div>
-      <div style={{ marginTop: 8, fontSize: 12, color: "var(--fg-3)", lineHeight: 1.5, paddingLeft: 0 }}>
-        Ideally your sets land in the MAV band — above MEV to drive growth, below MRV to stay recoverable. Consistently under MEV means not enough stimulus; consistently over MRV risks accumulating fatigue faster than you can adapt.
-      </div>
-      <div style={{ marginTop: 6, fontSize: 12, color: "var(--fg-3)", lineHeight: 1.5, paddingLeft: 0 }}>
-        Working-volume analysis excludes exercises identified as ordinary warmup, activation, mobility, cooldown, rehabilitation, or prehabilitation work. Those exercises still count toward total programmed activity, exercise count, and estimated session duration — they&apos;re just not scored as working sets here.
-      </div>
-    </div>
-  );
-}
-
-const MOVEMENT_PATTERN_LABELS: Record<string, string> = {
-  horizontal_push: "H. push", horizontal_pull: "H. pull",
-  vertical_push: "V. push", vertical_pull: "V. pull",
-  hip_hinge: "Hinge", squat: "Squat",
-};
-
-function BalancePanel({ ratios, patterns }: { ratios: DisplayAnalysis["ratios"]; patterns: DisplayAnalysis["patterns"] }) {
-  return (
-    <div>
-      <div style={{ fontSize: 12, color: "var(--fg-3)", lineHeight: 1.4, marginBottom: 6 }}>
-        Volume-balance heuristics — not injury-risk metrics. Goal-specific programs may diverge intentionally.
-      </div>
-      {ratios.map((r) => (
-        <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderBottom: "1px solid var(--line)" }}>
-          <span style={{ width: 6, height: 6, borderRadius: 3, background: sc(r.verdict), flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: "var(--fg)" }}>{r.label}</div>
-            {r.detail && <div style={{ fontSize: 12, color: "var(--fg-3)", marginTop: 1, lineHeight: 1.35 }}>{r.detail}</div>}
-          </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: sc(r.verdict) }}>{r.value}</div>
-            <div style={{ fontSize: 12, color: "var(--fg-3)" }}>tgt {r.target}</div>
-          </div>
-        </div>
-      ))}
-      <div style={{ marginTop: 10 }}>
-        <div style={{ fontSize: 12, color: "var(--fg-3)", marginBottom: 6 }}>Movement patterns</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
-          {Object.entries(MOVEMENT_PATTERN_LABELS).map(([id, label]) => {
-            const ok = patterns.covered.includes(id);
-            return (
-              <div key={id} style={{
-                display: "flex", alignItems: "center", gap: 6, padding: "5px 7px",
-                borderRadius: "var(--r-sm, 4px)",
-                background: ok ? sb("good") : "var(--bg-2)",
-                border: `1px solid ${ok ? sc("good") : "var(--line)"}`,
-              }}>
-                <span style={{ fontSize: 12, color: ok ? sc("good") : "var(--fg-4)" }}>{ok ? "+" : "–"}</span>
-                <span style={{ fontSize: 12, color: ok ? "var(--fg-2)" : "var(--fg-4)" }}>{label}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CoveragePanel({ muscles, patterns }: {
-  muscles: DisplayAnalysis["muscles"];
-  patterns: DisplayAnalysis["patterns"];
-}) {
-  const trained = muscles.filter((m) => m.sets > 0);
-  const untrained = muscles.filter((m) => m.sets === 0);
-
-  return (
-    <div>
-      {/* Movement patterns */}
-      <div style={{ marginBottom: 14 }}>
-        <div style={{ fontSize: 12, color: "var(--fg-3)", marginBottom: 6 }}>
-          Movement patterns
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
-          {Object.entries(MOVEMENT_PATTERN_LABELS).map(([id, label]) => {
-            const ok = patterns.covered.includes(id);
-            return (
-              <div key={id} style={{
-                display: "flex", alignItems: "center", gap: 6, padding: "5px 7px",
-                borderRadius: "var(--r-sm, 4px)",
-                background: ok ? sb("good") : "var(--bg-2)",
-                border: `1px solid ${ok ? sc("good") : "var(--line)"}`,
-              }}>
-                <span style={{ fontSize: 12, color: ok ? sc("good") : "var(--fg-4)" }}>{ok ? "+" : "–"}</span>
-                <span style={{ fontSize: 12, color: ok ? "var(--fg-2)" : "var(--fg-4)" }}>{label}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Trained muscles */}
-      <div style={{ marginBottom: 10 }}>
-        <div style={{ fontSize: 12, color: "var(--fg-3)", marginBottom: 6 }}>
-          Trained — {trained.length} muscle groups
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {trained.map((m) => (
-            <div key={m.group} style={{
-              display: "flex", alignItems: "center", gap: 4,
-              padding: "3px 7px", borderRadius: "var(--r-sm, 4px)",
-              background: sb(m.status), border: `1px solid ${sc(m.status)}`,
-            }}>
-              <span style={{ width: 5, height: 5, borderRadius: "50%", background: sc(m.status), flexShrink: 0 }} />
-              <span style={{ fontSize: 12, color: "var(--fg-2)" }}>{m.group}</span>
-              <span style={{ fontSize: 12, color: sc(m.status), marginLeft: 1 }}>{m.sets}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Untrained muscles */}
-      {untrained.length > 0 && (
-        <div>
-          <div style={{ fontSize: 12, color: "var(--fg-3)", marginBottom: 6 }}>
-            Not trained — {untrained.length} muscle groups
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-            {untrained.map((m) => (
-              <div key={m.group} style={{
-                padding: "3px 7px", borderRadius: "var(--r-sm, 4px)",
-                background: "var(--bg-2)", border: "1px solid var(--line)",
-              }}>
-                <span style={{ fontSize: 12, color: "var(--fg-4)" }}>{m.group}</span>
-              </div>
-            ))}
-          </div>
-          <div style={{ marginTop: 8, fontSize: 12, color: "var(--fg-3)", lineHeight: 1.5 }}>
-            Untrained muscles don&apos;t affect your score — specialists intentionally skip certain groups.
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SessionsPanel({ sessions }: { sessions: DisplayAnalysis["sessions"] }) {
-  return (
-    <div>
-      {sessions.map((s, i) => (
-        <div key={i} style={{
-          display: "flex", alignItems: "center", gap: 8,
-          padding: "7px 8px", marginBottom: 4,
-          background: "var(--bg-2)", border: "1px solid var(--line)",
-          borderLeft: `2px solid ${sc(s.status)}`, borderRadius: "var(--r-sm, 4px)",
-        }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 500 }}>{s.day}</div>
-            {s.flag && <div style={{ fontSize: 12, color: "var(--warn)", marginTop: 1, lineHeight: 1.35 }}>{s.flag}</div>}
-          </div>
-          <span style={{ fontSize: 12, color: "var(--fg-3)", flexShrink: 0 }}>
-            {s.exercises}ex · {s.sets} total / {s.workingSets} working sets · {s.durationMin}m
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function FindingsPanel({ warnings, strengths }: { warnings: DisplayAnalysis["warnings"]; strengths: string[] }) {
-  return (
-    <div>
-      {warnings.map((w, i) => (
-        <div key={i} style={{
-          display: "flex", gap: 8, padding: "7px 9px", marginBottom: 4,
-          background: w.severity === "info" ? "var(--bg-2)" : sb(w.severity),
-          border: w.severity === "info" ? "1px solid var(--line)" : `1px solid ${sc(w.severity)}`,
-          borderRadius: "var(--r-sm, 4px)",
-        }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: "var(--fg-3)", marginBottom: 1 }}>{w.area}</div>
-            <div style={{ fontSize: 12, color: "var(--fg-2)", lineHeight: 1.4 }}>{w.msg}</div>
-          </div>
-        </div>
-      ))}
-      {strengths.length > 0 && (
-        <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 12, color: "var(--good)", marginBottom: 6 }}>Strengths</div>
-          {strengths.map((s, i) => (
-            <div key={i} style={{ display: "flex", gap: 6, padding: "4px 0", fontSize: 12, color: "var(--fg-2)", lineHeight: 1.4 }}>
-              <span>{s}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-type Tab = "volume" | "balance" | "coverage" | "sessions" | "findings" | "structure" | "periodization";
-
-export function RoutineAnalysisCard({
-  analysis,
-  goal,
-  onGoalChange,
-  onOpenPrompt,
-}: {
+type Props = {
   analysis: DisplayAnalysis;
   goal: TrainingGoal;
+  currentWeek?: number;
+  days?: ProgramDay[];
+  onViewWorkout?: (dayId: string) => void;
   onGoalChange: (goal: TrainingGoal) => void;
   onOpenPrompt: () => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const [tab, setTab] = useState<Tab>("volume");
+};
 
-  const activeDim = tab !== "coverage"
-    ? (analysis.dimensions.find((d) => d.id === tab) ?? analysis.dimensions[0])
-    : null;
-
-  return (
-    <div className="progress-screen routine-analysis" style={{
-      background: "var(--bg-1)", border: "1px solid var(--line)",
-      borderRadius: "var(--r, 6px)", overflow: "hidden", marginBottom: 12,
-    }}>
-      {/* Header — click to expand */}
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-label={expanded ? "Hide analysis" : "View analysis"}
-        onClick={() => setExpanded((e) => !e)}
-        style={{
-          width: "100%", display: "flex", alignItems: "center", gap: 12,
-          padding: "12px 12px", background: "transparent", border: "none",
-          cursor: "pointer", fontFamily: "inherit", color: "var(--fg)", textAlign: "left",
-        }}
-      >
-        <ScoreBadge score={analysis.overall.score} grade={analysis.overall.grade} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3, fontSize: 12, color: "var(--fg-3)", letterSpacing: "normal" }}>
-            <span>Analysis</span>
-
-            {analysis.goalScope.partial && (
-              <span style={{ color: "var(--warn)" }} title="Partial grade — some dimensions shown for reference only">· partial assessment</span>
-            )}
+function Volume({ review, days, currentWeek }: { review: RoutineReview } & Pick<Props, "days" | "currentWeek">) {
+  const [selected, setSelected] = useState(currentWeek ?? review.weeks[0]?.number);
+  const contributions = days ? weeklyContributions(days, selected) : [];
+  const groupName = useId();
+  return <>
+    <p>Median weighted sets per week. Each primary muscle gets one set, secondary gets half and incidental gets a quarter. Full-body tags get half credit. Warmups and practice are excluded unless marked as working sets.</p>
+    {review.unmapped.length > 0 && <p className="ra-caution">
+      Missing or unclear primary tags on {review.unmapped.join(", ")}. Muscle totals may be low.
+    </p>}
+    {review.trained.length > 0 && <>
+      <div className="ra-volume-row ra-caption"><span>Muscle</span><span>Sets</span><span>Reference</span></div>
+      {review.trained.map(m => {
+        const lifts = contributions.filter(c => c.credit.has(m.muscle));
+        const total = lifts.reduce((sum, lift) => sum + (lift.credit.get(m.muscle) ?? 0), 0);
+        return <details key={m.group} name={groupName} className="ra-muscle">
+          <summary className="ra-volume-row">
+            <strong><ChevronDown size={14} aria-hidden /> {m.group}</strong>
+            <b>{m.sets}</b>
+            <span>{m.mev}–{m.mavHi}</span>
+            {m.status !== "green" && <small className="ra-caution">
+              {m.sets < m.mev ? "Below range" : m.sets > m.mrv ? `Above upper limit of ${m.mrv}` : "Above range"}
+            </small>}
+          </summary>
+          <div className="ra-sources">
+            {days && <>
+              <label className="ra-control">
+                Counted exercises
+                <select className="input" value={selected} onChange={e => setSelected(Number(e.target.value))}>
+                  {review.weeks.map(w => <option key={w.number} value={w.number}>Week {w.number}</option>)}
+                </select>
+              </label>
+              {lifts.map((lift, index) => <div className="ra-pair" key={index}>
+                <span>{lift.name}</span><b>{lift.credit.get(m.muscle)}</b>
+              </div>)}
+              <div className="ra-pair"><strong>Week {selected} total</strong><b>{total}</b></div>
+            </>}
+            <small>Weekly reference · minimum {m.mev}, productive range {m.mavLo}–{m.mavHi}, upper limit {m.mrv}</small>
           </div>
-          <div style={{ fontSize: 12.5, fontWeight: 500, lineHeight: 1.3, marginBottom: 3 }}>
-            {analysis.fingerprint.label}
-          </div>
+        </details>;
+      })}
+      <p className="ra-caption">The scoring range runs from the minimum effective volume to the top of the productive range. It’s a general guide. A focus muscle can sit outside it.</p>
+    </>}
+  </>;
+}
+
+function Balance({ analysis }: Pick<Props, "analysis">) {
+  return <>
+    <p>Ratios compare working sets across the whole plan. Push and pull use matched catalog movements. The others use primary muscle tags.</p>
+    {analysis.ratios.map(r => {
+      const [first] = r.label.split(" : ");
+      const missing = r.value === "—";
+      const onlyFirst = r.value.startsWith("∞");
+      return (
+        <div key={r.id} className="ra-pair">
+          <span><strong>{r.label}</strong><small>Reference {r.target}</small></span>
+          <span>{missing ? "No matches" : onlyFirst ? `${first} only` : r.value}
+            {!missing && !onlyFirst && r.emphasis && <small>{r.emphasis} emphasis</small>}
+          </span>
         </div>
-        <span style={{ color: "var(--fg-3)", flexShrink: 0, fontSize: 12 }}>{expanded ? "Hide analysis" : "View analysis"}</span>
+      );
+    })}
+  </>;
+}
+
+function Coverage({ analysis }: Pick<Props, "analysis">) {
+  const { covered, missing } = analysis.patterns;
+  const trained = analysis.muscles.filter(m => m.sets > 0);
+  const other = analysis.muscles.filter(m => !m.sets);
+  const patternList = (list: string[]) => list.map(s => s.replace(/_/g, " ")).join(", ");
+  return <>
+    <strong>Movement patterns</strong>
+    {missing.length > 0 && <p>Undetected · {patternList(missing)}</p>}
+    {covered.length > 0 && <p>Detected · {patternList(covered)}</p>}
+    <p className="ra-caption">Patterns are inferred from exercise matches and muscle tags.</p>
+    <strong>Trained — {trained.length} muscle groups</strong>
+    {!!trained.length && <p>{trained.map(m => m.group).join(", ")}</p>}
+    {!!other.length && <p>Zero median weekly sets · {other.map(m => m.group).join(", ")}</p>}
+  </>;
+}
+
+function WorkoutLink({ session, onViewWorkout }: { session: SessionDisplay } & Pick<Props, "onViewWorkout">) {
+  const name = `Week ${session.weekNumber} · ${session.day}`;
+  return onViewWorkout
+    ? <button type="button" className="ra-link" onClick={() => onViewWorkout(session.dayId)}>
+        {name} <ArrowUpRight size={16} aria-hidden />
       </button>
+    : <strong>{name}</strong>;
+}
 
+function Sessions({ review, currentWeek, onViewWorkout }: { review: RoutineReview } & Pick<Props, "currentWeek" | "onViewWorkout">) {
+  const [selected, setSelected] = useState(currentWeek);
+  const week = review.weeks.find(w => w.number === selected) ?? review.weeks[0];
+  if (!week) return <p>No workouts to review.</p>;
+  return <>
+    {review.weeks.length > 1 && <label className="ra-control">
+      Workout week
+      <select className="input" value={week.number} onChange={e => setSelected(Number(e.target.value))}>
+        {review.weeks.map(w => <option key={w.number} value={w.number}>Week {w.number}</option>)}
+      </select>
+    </label>}
+    {week.sessions.map(s => (
+      <div key={s.dayId} className="ra-workout">
+        <WorkoutLink session={s} onViewWorkout={onViewWorkout} />
+        <p><strong>{s.workingSets} working sets</strong> of {s.sets} total · {s.exercises} exercises</p>
+        <small>Rough estimate · {s.durationMin} min</small>
+        {s.directSets.filter(d => d.sets > SESSION_LIMITS.setsPerMuscle.greenMax).map(d =>
+          <small key={d.group} className="ra-caution">{d.group} · {d.sets} direct sets in one day</small>
+        )}
+      </div>
+    ))}
+    <p className="ra-caption">The grade checks exercise count, working sets, direct sets per muscle and estimated time. Time assumes 3 minutes per set plus 10 minutes, including warmups. Short drills and supersets can inflate it.</p>
+  </>;
+}
+
+function WeekLoads({ review, analysis }: { review: RoutineReview } & Pick<Props, "analysis">) {
+  const max = Math.max(1, ...review.weeks.map(w => w.sets));
+  return <>
+    <strong>Planned working sets</strong>
+    {review.weeks.map(w => (
+      <div key={w.number} className="ra-week">
+        <span>Week {w.number}</span>
+        <span aria-hidden className="ra-track"><span style={{ width: `${100 * w.sets / max}%` }} /></span>
+        <b>{w.sets}</b>
+      </div>
+    ))}
+    {review.weeks.length > 1 && <p>{analysis.dimensions.find(d => d.id === "periodization")?.note}. The check compares the final week with the highest weekly total and looks for a drop of at least 30%.</p>}
+    <p className="ra-caption">A set count can stay flat as reps, weight or effort change. Check the progression rules for those changes.</p>
+  </>;
+}
+
+function Breakdown({ review, analysis, days, currentWeek, onViewWorkout }: { review: RoutineReview } & Pick<Props, "analysis" | "days" | "currentWeek" | "onViewWorkout">) {
+  const [open, setOpen] = useState<string>();
+  const { covered, missing } = analysis.patterns;
+  const emphasis = analysis.ratios.find(r => r.verdict === "bad");
+  const balanceNote = emphasis?.value.startsWith("∞")
+    ? `No matching ${emphasis.label.split(" : ")[1].toLowerCase()} sets`
+    : emphasis ? `${emphasis.label} · ${emphasis.value}` : undefined;
+  const rows = [
+    { id: "structure", label: "Workouts", note: `${review.perWorkout} working sets per workout`, panel: <Sessions {...{ review, currentWeek, onViewWorkout }} /> },
+    { id: "volume", label: "Muscle volume", note: review.unmapped.length ? "Some primary tags are unclear" : undefined, panel: <Volume {...{ review, days, currentWeek }} /> },
+    { id: "periodization", label: "Week by week", note: review.weeklyNote, panel: <WeekLoads {...{ review, analysis }} /> },
+    { id: "balance", label: "Balance", note: balanceNote, panel: <Balance analysis={analysis} /> },
+    { id: "coverage", label: "Coverage", note: `${covered.length} of ${covered.length + missing.length} movement patterns`, panel: <Coverage analysis={analysis} /> },
+  ];
+  return rows.map(row => {
+    const dim = analysis.dimensions.find(d => d.id === row.id);
+    const active = open === row.id;
+    return <div className="ra-section" key={row.id}>
+      <button type="button" className="ra-row" aria-expanded={active} onClick={() => setOpen(active ? undefined : row.id)}>
+        <span><strong>{row.label}</strong><small>{row.note ?? dim?.note}</small></span>
+        {dim && (dim.graded ? <b>{dim.score}/100</b> : <small>Reference</small>)}
+        <ChevronDown size={16} aria-hidden />
+      </button>
+      {active && <div className="ra-panel">{row.panel}</div>}
+    </div>;
+  });
+}
+
+export function RoutineAnalysisCard({ analysis, goal, days, currentWeek, onViewWorkout, onGoalChange, onOpenPrompt }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const summaryId = useId();
+  const gradeId = useId();
+  const review = buildRoutineReview(analysis, currentWeek);
+  const { takeaway, trained } = review;
+  const { overall, goalScope } = analysis;
+  const top = goalScope.gradedDimensions.includes("volume") && trained.length > 0;
+  const goalNote = analysis.warnings.find(w => w.area === "goal");
+  return (
+    <div className="routine-analysis">
+      <button type="button" className="ra-toggle" aria-expanded={expanded} aria-describedby={`${gradeId} ${summaryId}`}
+        aria-label={expanded ? "Hide analysis" : "View analysis"} onClick={() => setExpanded(!expanded)}>
+        <span className="ra-title">
+          <ChartNoAxesColumn size={18} aria-hidden />
+          <strong>Analysis{goalScope.partial && <small> · partial</small>}</strong>
+          <span id={gradeId} className="ra-score"><b>{overall.grade}</b> <span>{overall.score}/100</span></span>
+          <ChevronDown size={17} aria-hidden />
+        </span>
+        <span id={summaryId} className="ra-summary">
+          {top ? <>
+            <small>Most work · weighted sets per week</small>
+            <span>{trained.slice(0, 2).map(m => <span key={m.group}>{m.group} <b>{m.sets}</b></span>)}</span>
+          </> : <span>{review.weeks.length ? `${review.perWorkout} working sets per workout` : "No workouts yet"}</span>}
+        </span>
+      </button>
       {expanded && <>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: 8, padding: "0 12px 8px" }}>
-        <select
-          aria-label="Routine goal"
-          value={goal}
-          onChange={(e) => onGoalChange(e.target.value as TrainingGoal)}
-          style={{
-            flexShrink: 0, padding: "3px 6px", fontSize: 12,
-            color: "var(--fg-2)",
-            background: "var(--bg-2)", border: "1px solid var(--line)",
-            borderRadius: "var(--r-sm, 4px)",
-          }}
-        >
-          {TRAINING_GOALS.map((g) => (
-            <option key={g} value={g}>{GOAL_LABELS[g]}</option>
-          ))}
-        </select>
-        <div style={{ flex: 1, fontSize: 12, color: "var(--fg-3)", lineHeight: 1.4 }}>
-          {analysis.goalScope.partial ? (
-            <>Graded on {analysis.dimensions.filter((d) => d.graded).map((d) => d.label).join(" + ")} for
-            your {GOAL_LABELS[analysis.goalScope.goal]} routine.
-            {" "}{analysis.dimensions.filter((d) => !d.graded).map((d) => d.label).join(", ")} shown for
-            reference — standards differ for this goal.</>
-          ) : (
-            <>Calibrated for general &amp; hypertrophy training. Strength, powerlifting &amp; Olympic
-            programs may score low by design — set the goal above or use the AI prompt for a goal-aware review.</>
-          )}
+        <div className="ra-takeaway">
+          <strong>{takeaway.title}</strong>
+          <p>{takeaway.detail}</p>
+          {takeaway.session && <WorkoutLink session={takeaway.session} onViewWorkout={onViewWorkout} />}
         </div>
-      </div>
-
-      {/* Chips row — dimension chips + coverage chip */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 6, padding: "0 12px 12px" }}>
-        {analysis.dimensions.map((d) => (
-          <DimChip
-            key={d.id}
-            dim={d}
-            active={expanded && tab === d.id}
-            onClick={() => {
-              setTab(d.id as Tab);
-              setExpanded(true);
-            }}
-          />
-        ))}
-        <CoverageChip
-          muscles={analysis.muscles}
-          active={expanded && tab === "coverage"}
-          onClick={() => {
-            setTab("coverage");
-            setExpanded(true);
-          }}
-        />
-      </div>
-
+        <Breakdown {...{ review, analysis, days, currentWeek, onViewWorkout }} />
+        <div className="ra-footer">
+          <label className="ra-control">
+            Routine goal
+            <select aria-label="Routine goal" className="input" value={goal} onChange={e => onGoalChange(e.target.value as TrainingGoal)}>
+              {TRAINING_GOALS.map(g => <option key={g} value={g}>{GOAL_LABELS[g]}</option>)}
+            </select>
+          </label>
+          <p className="ra-caption">{goalScope.partial
+            ? `Graded on ${analysis.dimensions.filter(d => d.graded).map(d => d.id === "structure" ? "Workouts" : d.label).join(" + ")}. The rest is for reference.`
+            : "Plan grade calibrated for general & hypertrophy training. Logged performance doesn’t affect it."}</p>
+          {goalNote && <p>{goalNote.msg}</p>}
+          <button type="button" className="button secondary" onClick={onOpenPrompt}>
+            <Sparkles size={15} aria-hidden /> AI prompt
+          </button>
+        </div>
       </>}
-      {/* Expanded body */}
-      {expanded && (
-        <div style={{ borderTop: "1px solid var(--line)" }}>
-          {activeDim && (
-            <div style={{ padding: "8px 12px", background: "var(--bg-2)", borderBottom: "1px solid var(--line)", fontSize: 12, color: "var(--fg-2)", lineHeight: 1.4 }}>
-              <strong style={{ color: sc(activeDim.status) }}>{activeDim.label}</strong>
-              {" — "}
-              {!activeDim.graded && "Reference only — not graded for this goal. "}
-              {activeDim.note}
-            </div>
-          )}
-
-          <div style={{ padding: 12 }}>
-            {tab === "volume" && <VolumeBars muscles={analysis.muscles} />}
-            {tab === "balance" && <BalancePanel ratios={analysis.ratios} patterns={analysis.patterns} />}
-            {tab === "coverage" && <CoveragePanel muscles={analysis.muscles} patterns={analysis.patterns} />}
-            {tab === "sessions" && <SessionsPanel sessions={analysis.sessions} />}
-            {(tab === "findings" || tab === "periodization" || tab === "structure") && (
-              <FindingsPanel warnings={analysis.warnings} strengths={analysis.strengths} />
-            )}
-          </div>
-
-          <div style={{
-            display: "flex", alignItems: "center", gap: 8, padding: "10px 12px",
-            borderTop: "1px solid var(--line)", background: "var(--bg-2)",
-          }}>
-            <div style={{ flex: 1, fontSize: 12, color: "var(--fg-3)", lineHeight: 1.35 }}>
-              Want a deeper, qualitative review? Use AI for context-aware recommendations.
-            </div>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={(e) => { e.stopPropagation(); onOpenPrompt(); }}
-              style={{ padding: "5px 10px", fontSize: 12, flexShrink: 0 }}
-            >
-              AI prompt
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

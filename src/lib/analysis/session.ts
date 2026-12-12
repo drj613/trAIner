@@ -1,7 +1,8 @@
 import type { ProgramDay } from "@/lib/programs/types";
 import type { MuscleGroup, SessionResult, Warning } from "./types";
 import { SESSION_LIMITS } from "./thresholds";
-import { mapMuscle, getEffectiveSets } from "./muscles";
+import { effectiveWeekNumber } from "@/lib/programs/domain";
+import { mapMuscle, mapMuscleExpanded, muscleLabels, getEffectiveSets } from "./muscles";
 import { resolveCountsTowardVolume } from "./volumeRole";
 
 export function analyzeSessions(days: ProgramDay[]): SessionResult[] {
@@ -14,6 +15,7 @@ function analyzeDay(day: ProgramDay): SessionResult {
   let workingSets = 0;
   const muscleSetCounts: Partial<Record<MuscleGroup, number>> = {};
   const warnings: Warning[] = [];
+  const unmappedExercises: string[] = [];
 
   for (const section of day.sections) {
     for (const group of section.groups) {
@@ -29,8 +31,11 @@ function analyzeDay(day: ProgramDay): SessionResult {
         if (resolveCountsTowardVolume(exercise, section.type)) {
           workingSets += sets;
 
-          for (const label of exercise.tags.primary) {
-            const muscle = mapMuscle(label);
+          const labels = muscleLabels(exercise.tags.primary);
+          if (!labels.length || labels.some(label => !mapMuscleExpanded(label).length)) {
+            unmappedExercises.push(exercise.name);
+          }
+          for (const muscle of new Set(labels.map(mapMuscle))) {
             if (muscle) muscleSetCounts[muscle] = (muscleSetCounts[muscle] ?? 0) + sets;
           }
         }
@@ -104,6 +109,8 @@ function analyzeDay(day: ProgramDay): SessionResult {
   return {
     dayId: day.id,
     dayTitle: day.title,
+    weekNumber: effectiveWeekNumber(day),
+    unmappedExercises,
     exerciseCount,
     totalSets,
     workingSets,

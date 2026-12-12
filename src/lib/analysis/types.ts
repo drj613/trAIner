@@ -56,6 +56,8 @@ export type MuscleVolumeResult = {
 export type SessionResult = {
   dayId: string;
   dayTitle: string;
+  weekNumber: number;
+  unmappedExercises: string[];
   exerciseCount: number;
   totalSets: number;
   workingSets: number;
@@ -125,6 +127,7 @@ export type DimensionDisplay = {
 };
 
 export type MuscleDisplay = {
+  muscle: MuscleGroup;
   group: string;
   sets: number;
   mev: number;
@@ -141,10 +144,14 @@ export type RatioDisplay = {
   value: string;
   verdict: "good" | "warn" | "bad";
   target: string;
-  detail?: string;
+  emphasis?: string;
 };
 
 export type SessionDisplay = {
+  dayId: string;
+  weekNumber: number;
+  unmappedExercises: string[];
+  directSets: { group: string; sets: number }[];
   day: string;
   exercises: number;
   sets: number;

@@ -13,6 +13,10 @@ const CATALOG_TO_CANONICAL: Record<string, MuscleGroup> = {
   "upper back":           "upper_back",
   "traps":                "upper_back",
   "rhomboids":            "upper_back",
+  "spinal erectors":      "lower_back",
+  "erectors":             "lower_back",
+  "hip abductors":        "abductors",
+  "hip adductors":        "adductors",
   "lower back":           "lower_back",
   "front delts":          "front_delts",
   "shoulders":            "side_delts",
@@ -47,16 +51,25 @@ const catalogIndex = new Map<string, ExerciseCatalogItem>(
   exerciseCatalog.map((item) => [item.id, item]),
 );
 
+function normalizeMuscle(label: string) {
+  return label.trim().toLowerCase().replace(/[\s_-]+/g, " ");
+}
+
+export function muscleLabels(tags: string[]): string[] {
+  return tags.flatMap(tag => tag.split("/").map(normalizeMuscle)).filter(Boolean);
+}
+
 export function mapMuscle(label: string): MuscleGroup | undefined {
-  return CATALOG_TO_CANONICAL[label.toLowerCase()];
+  const key = normalizeMuscle(label);
+  return Object.hasOwn(CATALOG_TO_CANONICAL, key) ? CATALOG_TO_CANONICAL[key] : undefined;
 }
 
 const FULL_BODY_MUSCLES: MuscleGroup[] = ["quads", "glutes", "hamstrings", "lats", "upper_back", "core"];
 
 export function mapMuscleExpanded(label: string): MuscleGroup[] {
-  const lower = label.toLowerCase();
+  const lower = normalizeMuscle(label);
   if (lower === "full body") return FULL_BODY_MUSCLES;
-  const single = CATALOG_TO_CANONICAL[lower];
+  const single = mapMuscle(lower);
   return single ? [single] : [];
 }
 
@@ -129,7 +142,7 @@ export function detectMovementPatterns(
 
   // H2: Fallback when no catalog item — use exact-set matching on primary muscle labels
   if (!catalogItem) {
-    const primary = exercise.tags.primary.map((m) => m.toLowerCase());
+    const primary = muscleLabels(exercise.tags.primary);
     const HORIZONTAL_PUSH_MUSCLES = new Set(["chest", "pectorals", "upper chest", "triceps"]);
     const HORIZONTAL_PULL_MUSCLES = new Set(["lats", "upper back", "middle back", "mid back", "biceps", "rhomboids", "rear delts"]);
     const VERTICAL_PUSH_MUSCLES = new Set(["front delts", "shoulders", "side delts"]);
@@ -148,7 +161,7 @@ export function detectMovementPatterns(
 
   const patterns = catalogItem.movementPatterns;
   const tags = catalogItem.tags;
-  const primaryMuscles = exercise.tags.primary.map((m) => m.toLowerCase());
+  const primaryMuscles = muscleLabels(exercise.tags.primary);
 
   if (patterns.includes("horizontal press")) found.push("horizontal_push");
   if (patterns.includes("horizontal pull")) found.push("horizontal_pull");

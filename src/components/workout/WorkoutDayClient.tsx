@@ -1444,17 +1444,6 @@ export function WorkoutDayClient() {
         </div>
       </div>
 
-      {!!program.progression?.length && (
-        <div className="wk-progression">
-          <div className="wk-progression-title">Progression</div>
-          {program.progression.map((p, i) => (
-            <div key={i} style={{ marginTop: i === 0 ? 0 : 2 }}>
-              <strong>{p.applies}</strong> → {p.rule}
-            </div>
-          ))}
-        </div>
-      )}
-
       {/* Workout body — keyed by dayId so state resets on navigation */}
       <WorkoutBody
         key={day.id}
