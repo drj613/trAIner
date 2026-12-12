@@ -104,7 +104,9 @@ describe("HistoryDrawer — family-wide Today history", () => {
     const user = userEvent.setup();
     renderDrawer({
       activeVersionKey: "barbell-high-bar-squat",
-      previousSession: { date: "2026-04-20", sets: ["100 lb × 5", "45 kg × 6"] },
+      previousSession: { date: "2026-04-20", sets: [
+        { setNumber: 1, weight: 100, reps: 5 }, { setNumber: 2, weight: 45, unit: "kg", reps: 6 },
+      ] },
     });
     const previous = screen.getByRole("region", { name: "Previous session" });
     expect(previous).toHaveTextContent("Last time · Apr 20 (Mon)");

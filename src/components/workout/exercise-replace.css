@@ -1,0 +1,82 @@
+.swap-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+.swap-backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / 48%); }
+.swap-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 540px);
+  max-height: 92dvh;
+  color: var(--fg);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.swap-sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 10px 10px 16px;
+  overflow-wrap: anywhere;
+}
+.swap-sheet h2 { font-size: 17px; font-weight: 650; }
+.swap-sheet header p,
+.swap-results > p,
+.swap-sheet footer p { font-size: 13px; color: var(--fg-2); }
+.swap-search, .swap-filters select {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 16px;
+  color: var(--fg);
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+}
+.swap-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  margin: 0 16px;
+}
+.swap-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.swap-search input { flex: 1; min-width: 0; height: 42px; background: transparent; outline: none; }
+.swap-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  flex: none;
+  gap: 8px;
+  padding: 8px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.swap-filters select { height: 44px; width: 100%; }
+.swap-results {
+  min-height: 94px;
+  padding: 0 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.swap-results button { min-height: 46px; padding-right: 6px; }
+.swap-results .truncate { white-space: normal; overflow-wrap: anywhere; }
+.swap-sheet footer {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.swap-sheet footer strong { display: block; }
+.swap-sheet footer label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.swap-sheet footer input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.swap-sheet footer .button { min-height: 44px; }
+.swap-sheet footer strong + .button { margin-top: 10px; }

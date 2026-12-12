@@ -11,11 +11,12 @@ type PromptOutputProps = {
   coachCount: number;
   fieldCount: number;
   hasBrief: boolean;
+  hasRecap: boolean;
   hasConstraints: boolean;
   coachingOn: boolean;
 };
 
-export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, fieldCount, hasBrief, hasConstraints, coachingOn }: PromptOutputProps) {
+export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, fieldCount, hasBrief, hasRecap, hasConstraints, coachingOn }: PromptOutputProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState(false);
@@ -25,6 +26,7 @@ export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, 
   const count = prompt.length.toLocaleString();
   const sections = [
     ["Routine brief", hasBrief ? "Included" : "None"],
+    ["Training recap", hasRecap ? "Included" : "None"],
     ["Coaches", String(coachCount)],
     ["Profile fields", String(fieldCount)],
     ["Injuries", hasConstraints ? "Included" : "None"],

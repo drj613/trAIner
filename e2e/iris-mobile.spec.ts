@@ -48,9 +48,9 @@ test("Iris quick logging and exercise history share the live grid without coveri
   await expect(history).toContainText("No history yet for this exercise.");
   await history.getByRole("button", { name: "Close history" }).tap();
   await expect(first).toHaveValue("102.5kgx5");
-  const finish = page.getByRole("button", { name: "Finish workout" });
-  await expect(finish).toBeInViewport({ ratio: 1 });
-  const bar = await finish.boundingBox();
+  const nextAction = page.getByRole("button", { name: /Log set 2 Squat/ });
+  await expect(nextAction).toBeInViewport({ ratio: 1 });
+  const bar = await nextAction.boundingBox();
   const nav = await tabs.boundingBox();
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(nav!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

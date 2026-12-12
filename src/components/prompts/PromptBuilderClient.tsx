@@ -14,6 +14,7 @@ import { PromptOutput } from "./PromptOutput";
 import { PromptProfile } from "./PromptProfile";
 import { PromptPresets } from "./PromptPresets";
 import { PromptDetails } from "./PromptDetails";
+import { TrainingRecapPicker } from "./TrainingRecapPicker";
 import { CoachCard, ProfileCard, StudioSheet } from "./StudioSheet";
 import "./studio.css";
 
@@ -44,6 +45,7 @@ export function PromptBuilderClient() {
   );
   const prompt = assemblePrompt([
     brief.trim() ? `## Routine request\n${brief.trim()}` : "",
+    draft.recap ? `## Recent training\n${draft.recap.text}` : "",
     buildPersonaSynthesis(selected.map(({ name, id, block }) => ({ name, text: editedBlocks[id] ?? block }))),
     profile ? buildProfileFieldsBlock(profile, enabled) : "",
     constraints,
@@ -52,7 +54,7 @@ export function PromptBuilderClient() {
   ]);
 
   function startOver() {
-    if (!window.confirm("Reset your brief, coaches, settings and temporary injuries? Saved presets and your profile will stay intact.")) return;
+    if (!window.confirm("Reset your brief, training recap, coaches, settings and temporary injuries? Saved presets and your profile will stay intact.")) return;
     reset();
     setEditorVersion((version) => version + 1);
   }
@@ -135,6 +137,7 @@ export function PromptBuilderClient() {
               value={brief}
               onChange={(event) => update({ brief: event.target.value })}
             />
+            <TrainingRecapPicker />
           </section>
           {mobile ? <CoachCard selected={selected}>{coaches}</CoachCard> : coaches}
           {!mobile && profilePanel}
@@ -174,6 +177,7 @@ export function PromptBuilderClient() {
             fieldCount={included.length}
             mobileRequirements={mobile ? requirements : undefined}
             hasBrief={!!brief.trim()}
+            hasRecap={!!draft.recap}
             hasConstraints={!!constraints}
             coachingOn={coachingOn}
           />

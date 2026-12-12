@@ -1,7 +1,14 @@
-import { useEffect, useRef } from "react";
-import { CheckCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle, ChevronDown } from "lucide-react";
+import { useExerciseNormalization } from "@/components/app/ExerciseNormalizationProvider";
+import type { WorkoutLogDocument } from "@/lib/programs/types";
+import { logRepo } from "@/lib/storage/logRepo";
+import { projectExerciseHistory } from "@/lib/workout/historyProjection";
+import { sessionChanges } from "@/lib/workout/performance";
+import { fullSessionDate } from "./sessionDate";
 import { classifyCell } from "./SetCell";
 import "./workout.css";
+import "./workout-progress.css";
 import type { CellMap } from "@/lib/workout/cellMap";
 
 export type SessionSummaryStats = {
@@ -36,6 +43,7 @@ export function computeSessionSummary(cells: CellMap): SessionSummaryStats {
 
 type Props = {
   dayTitle: string;
+  logId?: string | null;
   stats: SessionSummaryStats;
   onNext: () => void;
   onReview: () => void;
@@ -50,7 +58,39 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "pr
   );
 }
 
-export function SessionSummary({ dayTitle, stats, onNext, onReview }: Props) {
+function SessionComparison({ logId }: { logId: string }) {
+  const { context } = useExerciseNormalization();
+  const [logs, setLogs] = useState<WorkoutLogDocument[]>([]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    logRepo.list().then(result => { if (live) setLogs(result); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, []);
+  const changes = useMemo(() => sessionChanges(
+    projectExerciseHistory(logs, context), logs, logId,
+  ), [logs, context, logId]);
+  if (failed) return <p className="wk-summary-sub">Saved. Previous sets couldn’t be loaded.</p>;
+  if (!changes.length) return null;
+  return (
+    <section className="session-comparison" aria-label="Changes since last time">
+      <h3>Since last time</h3>
+      {changes.map(({ versionKey, name, change, before, after, previousDate }) => (
+        <details key={versionKey}>
+          <summary>
+            <span>{name}<strong>{change}</strong></span>
+            <ChevronDown size={18} aria-hidden />
+          </summary>
+          <div><span>{fullSessionDate(previousDate)}</span><b>{before}</b></div>
+          <div><span>This session</span><b>{after}</b></div>
+        </details>
+      ))}
+    </section>
+  );
+}
+
+export function SessionSummary({ dayTitle, logId, stats, onNext, onReview }: Props) {
   const nextRef = useRef<HTMLButtonElement>(null);
   const pct = stats.setsTotal > 0 ? Math.round((stats.setsDone / stats.setsTotal) * 100) : 0;
 
@@ -77,12 +117,13 @@ export function SessionSummary({ dayTitle, stats, onNext, onReview }: Props) {
         </p>
 
         <div className="wk-summary-stats">
-          <Stat label="Exercises" value={stats.exercises} />
-          <Stat label="Sets" value={stats.setsDone} />
+          <Stat label={stats.exercises === 1 ? "Exercise" : "Exercises"} value={stats.exercises} />
+          <Stat label={stats.setsDone === 1 ? "Set" : "Sets"} value={stats.setsDone} />
           {stats.prs > 0 && <Stat label={stats.prs === 1 ? "PR" : "PRs"} value={stats.prs} tone="pr" />}
           {stats.misses > 0 && <Stat label={stats.misses === 1 ? "Miss" : "Misses"} value={stats.misses} tone="bad" />}
         </div>
 
+        {logId && stats.setsDone > 0 && <SessionComparison logId={logId} />}
         <div className="wk-summary-actions">
           <button type="button" className="btn ghost wk-btn" onClick={onReview}>
             Review session

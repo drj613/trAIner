@@ -3,7 +3,7 @@ import { Clock3, Pencil, Play, Pause, RotateCcw } from "lucide-react";
 import { parseDuration } from "@/lib/workout/parseDuration";
 import "./workout.css";
 
-function fmt(s: number): string {
+export function fmt(s: number): string {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${r.toString().padStart(2, "0")}`;
@@ -12,16 +12,17 @@ function fmt(s: number): string {
 type Props = {
   restText?: string;
   notes?: string;
+  pinned?: { onStart: (seconds: number) => void; onEdit: (seconds: number) => void };
 };
 
-function requestNotificationPermission() {
+export function requestNotificationPermission() {
   if (typeof Notification === "undefined") return;
   if (Notification.permission === "default") {
     void Notification.requestPermission().catch(() => { /* dismissed */ });
   }
 }
 
-function notifyRestDone() {
+export function notifyRestDone() {
   try { navigator.vibrate?.(200); } catch { /* unsupported */ }
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const title = "Rest done";
@@ -39,7 +40,7 @@ function notifyRestDone() {
   }
 }
 
-export function RestTimer({ restText, notes }: Props) {
+export function RestTimer({ restText, notes, pinned }: Props) {
   const initial = parseDuration(restText ?? "") ?? parseDuration(notes ?? "");
   const [seconds, setSeconds] = useState<number | undefined>(initial);
   const [remaining, setRemaining] = useState<number>(initial ?? 0);
@@ -81,6 +82,7 @@ export function RestTimer({ restText, notes }: Props) {
     if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 600) {
       setSeconds(n);
       setRemaining(n);
+      pinned?.onEdit(n);
       setEditing(false);
     }
     // else: stay in edit mode; user can correct or press Escape
@@ -133,6 +135,10 @@ export function RestTimer({ restText, notes }: Props) {
             className="btn ghost wk-tool"
             aria-label={running ? "Pause" : "Start"}
             onClick={() => {
+              if (pinned) {
+                pinned.onStart(seconds);
+                return;
+              }
               if (!running) requestNotificationPermission();
               setRunning((r) => !r);
             }}
@@ -140,7 +146,7 @@ export function RestTimer({ restText, notes }: Props) {
             {running ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />}
             {running ? "Pause" : "Start"}
           </button>
-          <button
+          {!pinned && <button
             type="button"
             className="btn ghost wk-tool"
             aria-label="Reset"
@@ -148,7 +154,7 @@ export function RestTimer({ restText, notes }: Props) {
           >
             <RotateCcw size={14} aria-hidden />
             Reset
-          </button>
+          </button>}
         </>
       )}
     </div>

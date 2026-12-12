@@ -1,7 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Minus, Plus } from "lucide-react";
-import type { ProgramExercise, WeightUnit } from "@/lib/programs/types";
-import { parseCellToSet } from "@/lib/workout/sessionState";
+import type { ProgramExercise } from "@/lib/programs/types";
+import { cellForDraft, repeatableSet, suggestedSet, validNumber, type SetDraft } from "@/lib/workout/mobileSets";
+import { previousSetLabel } from "@/lib/workout/historyProjection";
+import { MobileWorkout } from "./MobileWorkout";
 import "./iris-set-entry.css";
 
 type Props = {
@@ -10,72 +12,52 @@ type Props = {
   onCellChange: (index: number, value: string) => void;
 };
 
-type Draft = { unit: WeightUnit | "BW"; weight: string; reps: string };
-
-function validNumber(value: string, reps: boolean): boolean {
-  if (reps) return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
-  return /^\d+(?:\.\d+)?$/.test(value) && Number(value) <= Number.MAX_SAFE_INTEGER;
-}
-
-function suggestedSet(exercise: Props["exercise"], previous: string): Draft | null {
-  const load = exercise.load?.trim() ?? "";
-  const reps = exercise.reps?.trim() ?? "";
-  const bw = /^(bodyweight|bw)$/i.test(load);
-  const last = parseCellToSet(previous, 1, exercise.unit);
-  if (last.reps && last.weight === undefined && (bw || !load)) {
-    return { unit: "BW", weight: "", reps: String(last.reps) };
-  }
-  if (!bw && last.weight !== undefined && last.reps) {
-    const unit = last.unit ?? "lb";
-    if (!exercise.unit || exercise.unit === unit) {
-      return { unit, weight: String(last.weight), reps: String(last.reps) };
-    }
-  }
-
-  // Leave timed work and complex prescriptions to the original free-text grid.
-  const exact = /^\d+$/.test(reps);
-  if (!exact && !/^\d+\s*[-–]\s*\d+$/.test(reps)) return null;
-  if (bw) return { unit: "BW", weight: "", reps: exact ? reps : "" };
-  const prescribed = /^(\d+(?:\.\d+)?)\s*(kg|lbs?)?$/i.exec(load);
-  const suffix = prescribed?.[2]?.toLowerCase();
-  const loadUnit = suffix ? (suffix === "kg" ? "kg" : "lb") : exercise.unit;
-  const unit = exercise.unit ?? loadUnit ?? "lb";
-  return {
-    unit,
-    weight: loadUnit && loadUnit !== unit ? "" : prescribed?.[1] ?? "",
-    reps: exact ? reps : "",
-  };
-}
-
 export function IrisSetEntry({ exercise, cells, onCellChange }: Props) {
+  const controls = useContext(MobileWorkout);
   const index = cells.indexOf("");
   if (index < 0) return null;
-  const initial = suggestedSet(exercise, cells[index - 1] ?? "");
-  if (!initial) return null;
+  const previous = cells[index - 1] ?? "";
+  const draft = controls?.draftFor(exercise.id);
+  const initial = draft ?? suggestedSet(exercise, previous);
+  const repeat = controls && !draft && repeatableSet(previous, exercise.unit);
 
-  // If another edit fills this cell, discard the draft instead of retargeting it.
   return (
-    <SetEditor
-      key={`${exercise.id}:${index}:${initial.unit}`}
-      initial={initial}
-      label={`Log set ${index + 1}`}
-      name={exercise.name}
-      onLog={(value) => onCellChange(index, value)}
-    />
+    <>
+      {initial && <SetEditor
+        key={`${exercise.id}:${index}:${initial.unit}`}
+        initial={initial}
+        label={`Log set ${index + 1}`}
+        exercise={exercise}
+        onLog={(value) => onCellChange(index, value)}
+      />}
+      {controls && repeat && <button type="button" className="btn iris-log-trigger"
+        onClick={() => controls.repeatSet(exercise.id, index, repeat)}>
+        Repeat {previousSetLabel(repeat)}
+      </button>}
+    </>
   );
 }
 
-function SetEditor({ initial, label, name, onLog }: {
-  initial: Draft;
+function SetEditor({ initial, label, exercise, onLog }: {
+  initial: SetDraft;
   label: string;
-  name: string;
+  exercise: Props["exercise"];
   onLog: (value: string) => void;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const controls = useContext(MobileWorkout);
+  const [localDraft, setLocalDraft] = useState<SetDraft | null>(null);
+  const draft = controls ? controls.draftFor(exercise.id) : localDraft;
+  function setDraft(value: SetDraft | null) {
+    if (controls) controls.edit(exercise.id, value);
+    else setLocalDraft(value);
+  }
+  const name = exercise.name;
   const editor = useRef<HTMLDivElement>(null);
-  const open = draft !== null;
+  const open = !!draft;
   useLayoutEffect(() => {
-    if (open) editor.current?.scrollIntoView?.({ block: "nearest" });
+    if (!open) return;
+    const frame = requestAnimationFrame(() => editor.current?.scrollIntoView?.({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   if (!draft) {
@@ -87,9 +69,7 @@ function SetEditor({ initial, label, name, onLog }: {
   }
 
   const bw = draft.unit === "BW";
-  const weight = draft.weight.replace(",", ".");
-  const canLog = validNumber(draft.reps, true) && (bw || validNumber(weight, false));
-  const load = bw ? "BW" : weight + (draft.unit === "kg" ? "kg" : "");
+  const cell = cellForDraft(draft, exercise.unit);
   return (
     <div className="iris-set-editor" role="group" aria-label={`${label} for ${name}`} ref={editor}>
       {!bw && (
@@ -100,8 +80,8 @@ function SetEditor({ initial, label, name, onLog }: {
         value={draft.reps} onChange={(value) => setDraft({ ...draft, reps: value })} />
       <div className="iris-set-actions">
         <button type="button" className="btn ghost" onClick={() => setDraft(null)}>Cancel</button>
-        <button type="button" className="btn primary" disabled={!canLog}
-          onClick={() => { onLog(`${load}x${draft.reps}`); setDraft(null); }}>
+        <button type="button" className="btn primary" disabled={!cell}
+          onClick={() => { if (cell) { onLog(cell); setDraft(null); } }}>
           <Check size={17} aria-hidden /> {label}
         </button>
       </div>

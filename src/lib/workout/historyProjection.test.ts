@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   familyKeyForIdentity,
   previousSessionForVersion,
+  previousSetLabel,
   projectExerciseHistory,
   rowsForIdentity,
   rowsForVersion,
@@ -67,10 +68,10 @@ test("last time uses the exercise tapped, skips notes and the current session, a
     logWithHighAndLowBar,
   ];
   const rows = rowsForVersion(projectExerciseHistory(logs, context), squatIdentity);
-  expect(previousSessionForVersion(rows, logs, "current")).toEqual({
-    date: "2026-05-11",
-    sets: ["240 lb × 3", "92.5 kg × 6", "BW × 12"],
-  });
+  const previousSession = previousSessionForVersion(rows, logs, "current");
+  expect(previousSession?.date).toBe("2026-05-11");
+  expect(previousSession?.sets.map(previousSetLabel)).toEqual(["240 lb × 3", "92.5 kg × 6", "BW × 12"]);
+  expect(previousSession?.sets[1]).toMatchObject({ weight: 92.5, unit: "kg", reps: 6 });
 });
 
 test("counts distinct logs and keeps concrete metrics separate", () => {

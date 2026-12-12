@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import type { PromptPresetDocument } from "@/lib/programs/types";
 import { DEFAULT_PERSONAS } from "@/lib/prompts/personas";
 import { PROFILE_FIELDS } from "@/lib/prompts/profileFields";
+import type { TrainingRecap } from "@/lib/prompts/trainingRecap";
 
 function choices(preset?: PromptPresetDocument) {
   const knownCoach = (id: string) => DEFAULT_PERSONAS.some((coach) => coach.id === id);
@@ -16,7 +17,7 @@ function choices(preset?: PromptPresetDocument) {
 }
 
 function newDraft() {
-  return { ...choices(), brief: "", injuries: [] as string[], injuryInput: "" };
+  return { ...choices(), brief: "", injuries: [] as string[], injuryInput: "", recap: undefined as TrainingRecap | undefined };
 }
 
 type Draft = ReturnType<typeof newDraft>;

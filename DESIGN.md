@@ -106,7 +106,9 @@ The system is token-driven and multi-theme by construction. A fresh user lands o
 
 **Iris on phones.** Workspace → Appearance → Iris follows the device color scheme by default and supports explicit light and dark settings. Iris uses a glass toolbar and bottom navigation, rounded opaque cards, and a violet primary action. Reserve space above the tabs with `--app-bottom-nav-height` for sticky controls. Prompt Studio opens details in sheets. In a workout, the steppers and the free-text cells both update the same set.
 
-**Exercise history.** In all themes, tapping an exercise name or its History label opens a sheet over the workout. Last time shows the previous recorded sets for that version in their original units. The movement history below keeps other versions available.
+**Workout controls on phones.** All themes put the next set in the bottom bar, with early finish and optional automatic rest in Workout actions. Keep the active exercise visible on the action. Manual edits, previous sets and repeats all feed the existing set grid. A repeat writes immediately and offers Undo. Choosing a past set opens an editable draft.
+
+**Exercise history.** In all themes, tapping an exercise name or its History label opens a sheet over the workout. Last time shows the previous recorded sets for that version in their original units. The movement history below keeps other versions available. Rep records and finish comparisons stay specific to a variation. The Sessions view preserves the original workout entries and notes.
 
 What it explicitly rejects: **loud fitness-app hype** (no neon gradients, motivational-poster energy, gamified confetti); the **generic SaaS dashboard** (no rounded card grids, pastel gradient hero-metrics, purple-blue startup template); the **consumer social/feed app** (no avatars, likes, streaks-as-pressure); and the **sterile clinical UI** (charcoal-warm and precise, never cold and joyless).
 

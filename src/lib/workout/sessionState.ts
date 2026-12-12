@@ -135,7 +135,7 @@ export function entryIsFullyHydratable(value: unknown): value is WorkoutLogEntry
  * survive; `WorkoutDayClient` keeps the unread originals out of the rewrite
  * separately, so skipping a cell never deletes stored work.
  */
-export function hydrateFromLog(entry: WorkoutLogEntry, prescribedSets?: number): string[] {
+export function hydrateFromLog(entry: WorkoutLogEntry, prescribedSets?: number, defaultUnit: WeightUnit = "lb"): string[] {
   const sets = readableSets(entry)
     .map((s) => ({ set: s, setNumber: readableSetNumber(s.setNumber) }))
     .filter((s): s is { set: WorkoutSetLog; setNumber: number } => s.setNumber !== undefined);
@@ -153,7 +153,9 @@ export function hydrateFromLog(entry: WorkoutLogEntry, prescribedSets?: number):
       // `.trim()` on it and threw out of the save path.
       out[setNumber - 1] = textOf(s.rawCell);
     } else {
-      const suffix = s.unit === "kg" ? "kg" : "";
+      // Stored pounds have no unit tag. Make them explicit in a kg row so
+      // an autosave after reopening cannot silently reinterpret the load.
+      const suffix = s.unit === "kg" ? "kg" : defaultUnit === "kg" ? "lb" : "";
       // Template literals coerce a non-string weight/reps without throwing, so
       // they stay as they were: the label shows what is stored. Only `rawCell`
       // needed a guard, because it is written to the cell verbatim.

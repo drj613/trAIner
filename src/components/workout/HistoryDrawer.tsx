@@ -3,7 +3,8 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import type { CorrectionTarget } from "@/components/catalog/ExerciseCorrectionSheet";
-import type { ExerciseHistoryRow, PreviousSession } from "@/lib/workout/historyProjection";
+import { previousSetLabel, type ExerciseHistoryRow, type PreviousSession } from "@/lib/workout/historyProjection";
+import type { WorkoutSetLog } from "@/lib/programs/types";
 import { useFocusTrap } from "@/lib/workout/useFocusTrap";
 import { HistoryWorkoutList, countEntries, formatSessionDate, groupByWorkout, versionLabel } from "./HistoryRows";
 import "./exercise-history.css";
@@ -27,6 +28,8 @@ type Props = {
    */
   activeVersionKey?: string;
   previousSession?: PreviousSession;
+  onReuse?: (set: WorkoutSetLog) => void;
+  reuseHint?: string;
   status?: "loading" | "error" | "ready";
   onRetry?: () => void;
   onClose: () => void;
@@ -46,7 +49,7 @@ const WORKOUT_LIMIT = 8;
 
 export function HistoryDrawer({
   exerciseName, rows, activeVersionKey, previousSession, status = "ready",
-  onRetry, onClose, onCorrect, correction,
+  onRetry, onClose, onCorrect, correction, onReuse, reuseHint,
 }: Props) {
   const trapRef = useFocusTrap(true);
   const filterId = useId();
@@ -134,8 +137,13 @@ export function HistoryDrawer({
                 <section className="exercise-history-last" aria-label="Previous session">
                   <h3>Last time{previousSession.date && ` · ${formatSessionDate(previousSession.date)}`}</h3>
                   <div>
-                    {previousSession.sets.map((label, index) => <span key={index}>{label}</span>)}
+                    {previousSession.sets.map((set, index) => onReuse ? (
+                      <button type="button" key={index} onClick={() => onReuse(set)}>
+                        <span>{previousSetLabel(set)}</span>
+                      </button>
+                    ) : <span key={index}>{previousSetLabel(set)}</span>)}
                   </div>
+                  {reuseHint && <p>{reuseHint}</p>}
                 </section>
               )}
               {onlyOtherVersions && (

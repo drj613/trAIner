@@ -5,7 +5,7 @@ import { EditImpactPreview } from "./EditImpactPreview";
 import { preserveEditedSession } from "@/lib/workout/editSession";
 import type { ImportWarning } from "@/lib/programs/types";
 
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useContext, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeftRight, CheckCircle, ChevronLeft, ChevronRight, Ellipsis, History, Pencil, Plus, Sparkles } from "lucide-react";
 import { logRepo } from "@/lib/storage/logRepo";
@@ -15,7 +15,9 @@ import { serialiseSets, hydrateFromLog, applyEntryNotes, entryIsFullyHydratable 
 import { localDateString, logLocalDate, sessionLogId, sortableStamp } from "@/lib/workout/localDate";
 import { resolveNextDay } from "@/lib/workout/dayResolver";
 import { useLocalData } from "@/components/app/LocalDataProvider";
-import { useIsIrisMobile } from "@/components/app/ThemeProvider";
+import { useIsIrisMobile, useIsPhone } from "@/components/app/ThemeProvider";
+import { MobileActions, MobileWorkout, useMobileLogging, WorkoutFeedback } from "./MobileWorkout";
+import { draftForSet, groupFor } from "@/lib/workout/mobileSets";
 import { IrisSetEntry } from "./IrisSetEntry";
 import { SetCell, classifyCell } from "./SetCell";
 import type { ProgramDocument, ProgramDay, ProgramExercise, ProgramSection, WorkoutLogDocument } from "@/lib/programs/types";
@@ -291,6 +293,7 @@ const ExerciseRow = memo(function ExerciseRow({
   onToggleUnit: () => void;
 }) {
   const isIrisMobile = useIsIrisMobile();
+  const mobile = useContext(MobileWorkout);
   const prescription = [
     exercise.sets ? `${exercise.sets}×` : "",
     exercise.reps ?? "",
@@ -304,7 +307,8 @@ const ExerciseRow = memo(function ExerciseRow({
   const bodyweightOnly = /^(bodyweight|bw)$/i.test(exercise.load?.trim() ?? "");
 
   return (
-    <div className="wk-ex">
+    <div className="wk-ex" onClickCapture={() => mobile?.focus(exercise.id)}
+      onFocusCapture={() => mobile?.focus(exercise.id)}>
       <ExerciseHeader
         name={exercise.name}
         unit={unit}
@@ -358,14 +362,14 @@ const ExerciseRow = memo(function ExerciseRow({
             Add set
           </button>
         )}
-        {isIrisMobile && !readOnly && (
+        {mobile && !readOnly && (
           <IrisSetEntry exercise={exercise} cells={cells} onCellChange={onCellChange} />
         )}
       </div>
       {/* Timer + note share one line — two rows per exercise was the single
           biggest vertical cost on a phone screen. */}
       <div className="wk-ex-foot">
-        <RestTimer restText={exercise.rest} notes={exercise.notes} />
+        <RestTimer key={exercise.rest} restText={exercise.rest} notes={exercise.notes} pinned={mobile?.timerFor(exercise)} />
         <details className="disclosure wk-note" open={!!note}>
           <summary>{note ? "Note" : "Add note"}</summary>
           <textarea
@@ -481,6 +485,8 @@ function WorkoutBottomBar({
   onCancelConfirm: () => void;
   alreadyComplete: boolean | undefined;
 }) {
+  const mobile = useContext(MobileWorkout);
+  const phone = useIsPhone();
   const [skipReason, setSkipReason] = useState("");
   const locked = alreadyComplete === true || alreadyComplete === undefined;
 
@@ -502,10 +508,13 @@ function WorkoutBottomBar({
         <div className="wk-bar-fill" style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
 
+      {!confirmFinish && !skipMode && <WorkoutFeedback />}
+
       {/* Day note textarea */}
       {noteExpanded && (
         <div className="wk-bar-extra">
           <textarea
+            readOnly={phone && locked}
             value={dayNote}
             onChange={(e) => onDayNoteChange(e.target.value)}
             rows={3}
@@ -540,7 +549,7 @@ function WorkoutBottomBar({
       {/* Main action row. Telemetry grows to fill and pushes the action
           cluster right as an intact group, so no button ever orphans onto its
           own row; on a narrow phone the row wraps telemetry-over-actions. */}
-      <div className="wk-bar-row">
+      <div className={`wk-bar-row${mobile && !confirmFinish ? " mobile-bar-row" : ""}`}>
         {confirmFinish ? (
           // Confirm lands inline (replacing the actions), not as a stacked banner.
           // Finishing locks the day, so we confirm every time — copy adapts to whether work was logged.
@@ -596,44 +605,47 @@ function WorkoutBottomBar({
                 {done}/{total} sets
               </span>
             </div>
-            {/* Action cluster — pinned hard-right; only Finish carries the accent. */}
-            <div className="wk-actions">
-              {/* Skip is kept away from the primary so a mid-set thumb-slip can't discard the session */}
-              <button
-                type="button"
-                className="btn ghost wk-btn"
-                onClick={onSkipDay}
-                disabled={locked}
-                aria-label="Skip day"
-                style={{ color: "var(--fg-2)" }}
-              >
-                Skip day
-              </button>
-              <button
-                type="button"
-                className="btn ghost wk-btn"
-                onClick={onToggleNote}
-                aria-label="Day note"
-                style={{ color: "var(--fg-2)" }}
-              >
-                Note {noteExpanded ? "▴" : "▾"}
-              </button>
-              <button
-                type="button"
-                className={`btn wk-btn ${!locked ? "primary" : ""}`}
-                onClick={onFinish}
-                disabled={locked}
-                aria-label={alreadyComplete === true ? "Completed" : "Finish workout"}
-              >
-                {alreadyComplete === true ? (
-                  <><CheckCircle size={14} aria-hidden /> Completed</>
-                ) : saved ? (
-                  <><CheckCircle size={14} aria-hidden /> Saved</>
-                ) : (
-                  "Finish workout"
-                )}
-              </button>
-            </div>
+            {mobile ? (
+              !skipMode && <MobileActions finish={onFinish} skip={onSkipDay} note={onToggleNote} />
+            ) : (
+              <div className="wk-actions">
+                {/* Skip is kept away from the primary so a mid-set thumb-slip can't discard the session */}
+                <button
+                  type="button"
+                  className="btn ghost wk-btn"
+                  onClick={onSkipDay}
+                  disabled={locked}
+                  aria-label="Skip day"
+                  style={{ color: "var(--fg-2)" }}
+                >
+                  Skip day
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost wk-btn"
+                  onClick={onToggleNote}
+                  aria-label="Day note"
+                  style={{ color: "var(--fg-2)" }}
+                >
+                  Note {noteExpanded ? "▴" : "▾"}
+                </button>
+                <button
+                  type="button"
+                  className={`btn wk-btn ${!locked ? "primary" : ""}`}
+                  onClick={onFinish}
+                  disabled={locked}
+                  aria-label={alreadyComplete === true ? "Completed" : "Finish workout"}
+                >
+                  {alreadyComplete === true ? (
+                    <><CheckCircle size={14} aria-hidden /> Completed</>
+                  ) : saved ? (
+                    <><CheckCircle size={14} aria-hidden /> Saved</>
+                  ) : (
+                    "Finish workout"
+                  )}
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -789,11 +801,11 @@ function WorkoutBody({
   useEffect(() => {
     let cancelled = false;
     const today = localDateString();
-    const prescribedSetsMap = new Map<string, number>();
+    const prescriptions = new Map<string, ProgramExercise>();
     for (const section of renderedDay.sections) {
       for (const group of section.groups) {
         for (const ex of group.exercises) {
-          prescribedSetsMap.set(ex.id, ex.sets ?? 1);
+          prescriptions.set(ex.id, ex);
         }
       }
     }
@@ -834,7 +846,8 @@ function WorkoutBody({
           preserved.set(index, raw);
           return;
         }
-        hydrated[raw.exerciseId] = hydrateFromLog(raw, prescribedSetsMap.get(raw.exerciseId));
+        const exercise = prescriptions.get(raw.exerciseId);
+        hydrated[raw.exerciseId] = hydrateFromLog(raw, exercise?.sets, exercise?.unit);
         // No guard on `notes`: `entryIsFullyHydratable` has already rejected any
         // entry whose notes is not text, so a guard here could never fire.
         // (Mutation-checked: replacing a `readableText` read with `raw.notes`
@@ -1052,6 +1065,13 @@ function WorkoutBody({
     setCells((prev) => updateCell(prev, exId, i, v));
   }, []);
 
+  const mobile = useMobileLogging(day, cells, sessionMode === "active" && !alreadyComplete && !saved, handleCellChange);
+  const phone = useIsPhone();
+  const lockedOnPhone = phone && (saved || alreadyComplete !== false);
+  const historyId = historyTarget?.exerciseId;
+  const draftOpen = historyId && mobile?.draftFor(historyId);
+  const nextEmpty = historyId ? cells[historyId]?.indexOf("") ?? -1 : -1;
+
   const handleAddSet = useCallback((exId: string) => {
     setCells((prev) => addSet(prev, exId));
   }, []);
@@ -1153,15 +1173,15 @@ function WorkoutBody({
     navigate(`/programs/${program.id}/diff`);
   }
 
-  async function handleReplaceConfirm(item: ExerciseCatalogItem) {
+  async function handleReplaceConfirm(item: ExerciseCatalogItem, keepLoad = true) {
     if (!replaceTarget) return;
-    const newDay = swapExercise(day, replaceTarget, item);
+    const newDay = swapExercise(day, replaceTarget, item, keepLoad);
     setReplaceTarget(null);
     await handleApplyReplacement(newDay);
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+    <div className="wk-body" style={{ display: "flex", flexDirection: "column", gap: 0 }}>
       {/* Historical session banner */}
       {sessionMode === "viewing" && viewedDate && (
         <div role="status" className="wk-notice">
@@ -1185,47 +1205,49 @@ function WorkoutBody({
         </p>
       )}
 
-      {/* Sections */}
-      {day.sections.map((section) => (
-        <SectionCard
-          key={section.id}
-          section={section}
-          cells={cells}
-          notes={notes}
-          readOnly={sessionMode === "viewing" || sessionMode === "blocked"}
-          onCellChange={handleCellChange}
-          onAddSet={handleAddSet}
-          onOpenHistory={openHistoryFor}
-          onReplaceExercise={handleReplaceExercise}
-          onEdit={handleEditExercise}
-          onNoteChange={handleNoteChange}
-          onToggleUnit={(ex) => void handleToggleUnit(ex)}
-        />
-      ))}
+      <MobileWorkout.Provider value={mobile}>
+        {day.sections.map((section) => (
+          <SectionCard
+            key={section.id}
+            section={section}
+            cells={cells}
+            notes={notes}
+            readOnly={sessionMode === "viewing" || sessionMode === "blocked" || lockedOnPhone}
+            onCellChange={mobile?.log ?? handleCellChange}
+            onAddSet={handleAddSet}
+            onOpenHistory={openHistoryFor}
+            onReplaceExercise={handleReplaceExercise}
+            onEdit={handleEditExercise}
+            onNoteChange={handleNoteChange}
+            onToggleUnit={(ex) => void handleToggleUnit(ex)}
+          />
+        ))}
 
-      <WorkoutBottomBar
-        cells={cells}
-        onFinish={finishWorkout}
-        saved={saved}
-        autoSaveStatus={autoSaveStatus}
-        onRetrySave={() => void flush()}
-        dayNote={dayNote}
-        onDayNoteChange={setDayNote}
-        noteExpanded={noteExpanded}
-        onToggleNote={() => setNoteExpanded((v) => !v)}
-        skipMode={skipMode}
-        onSkipDay={() => setSkipMode(true)}
-        onSkipConfirm={handleSkip}
-        onSkipCancel={() => setSkipMode(false)}
-        confirmFinish={confirmFinish}
-        onCancelConfirm={() => setConfirmFinish(false)}
-        alreadyComplete={alreadyComplete}
-      />
+        <WorkoutBottomBar
+          cells={cells}
+          onFinish={finishWorkout}
+          saved={saved}
+          autoSaveStatus={autoSaveStatus}
+          onRetrySave={() => void flush()}
+          dayNote={dayNote}
+          onDayNoteChange={setDayNote}
+          noteExpanded={noteExpanded}
+          onToggleNote={() => setNoteExpanded((v) => !v)}
+          skipMode={skipMode}
+          onSkipDay={() => setSkipMode(true)}
+          onSkipConfirm={handleSkip}
+          onSkipCancel={() => setSkipMode(false)}
+          confirmFinish={confirmFinish}
+          onCancelConfirm={() => setConfirmFinish(false)}
+          alreadyComplete={phone && saved ? true : alreadyComplete}
+        />
+      </MobileWorkout.Provider>
 
       {summary && (
         <SessionSummary
           dayTitle={day.title}
           stats={summary}
+          logId={logIdRef.current}
           onNext={() => { setSummary(null); void navigateToNextIncompleteDay(); }}
           onReview={() => setSummary(null)}
         />
@@ -1243,6 +1265,13 @@ function WorkoutBody({
           rows={historyView?.rows ?? []}
           activeVersionKey={historyView?.activeVersionKey}
           previousSession={historyView?.previousSession}
+          onReuse={mobile && historyId && nextEmpty >= 0 && !draftOpen ? (set) => {
+            mobile.edit(historyId, draftForSet(set));
+            setHistoryTarget(null);
+          } : undefined}
+          reuseHint={mobile && nextEmpty >= 0 ? draftOpen
+            ? "Finish or cancel the open set before reusing another."
+            : `Tap a set to edit it as set ${nextEmpty + 1}.` : undefined}
           status={typeof historyData === "string" ? historyData : "ready"}
           onRetry={() => openHistoryFor(historyTarget.exerciseName, historyTarget.exerciseId)}
           onCorrect={setCorrectionTarget}
@@ -1254,6 +1283,9 @@ function WorkoutBody({
       )}
       {replaceTarget && (
         <ExerciseReplaceSheet
+          exercise={groupFor(day, replaceTarget)?.exercises.find(ex => ex.id === replaceTarget)}
+          currentLogId={logIdRef.current}
+          hasLoggedWork={!alreadyComplete && !!(cells[replaceTarget]?.some(v => v.trim()) || notes[replaceTarget]?.trim())}
           onSelect={handleReplaceConfirm}
           onClose={() => setReplaceTarget(null)}
         />

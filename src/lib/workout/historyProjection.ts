@@ -167,7 +167,13 @@ export function rowsForVersion(
   return projection.rowsByVersionKey.get(versionKeyForIdentity(identity)) ?? [];
 }
 
-export type PreviousSession = { date: string; sets: string[] };
+export type PreviousSession = { date: string; sets: WorkoutSetLog[] };
+
+export function previousSetLabel(set: WorkoutSetLog): string {
+  const load = set.weight == null ? "BW" : `${set.weight} ${set.unit === "kg" ? "kg" : "lb"}`;
+  const reps = setReps(set);
+  return reps ? `${load} × ${reps}` : load;
+}
 
 /** The last workout with sets of this exact version, including repeated slots. */
 export function previousSessionForVersion(
@@ -176,7 +182,7 @@ export function previousSessionForVersion(
   currentLogId: string | null,
 ): PreviousSession | undefined {
   const byId = new Map(logs.map((log) => [log.id, log]));
-  const sets: string[] = [];
+  const sets: WorkoutSetLog[] = [];
   let previous: ExerciseHistoryRow | undefined;
   for (const row of newestFirst) {
     if (previous && row.logId !== previous.logId) break;
@@ -192,8 +198,7 @@ export function previousSessionForVersion(
       const weight = typeof set.weight === "number" && Number.isFinite(set.weight);
       const reps = setReps(set);
       if (!weight && (set.weight != null || !reps)) continue;
-      const load = weight ? `${set.weight} ${set.unit === "kg" ? "kg" : "lb"}` : "BW";
-      sets.push(reps ? `${load} × ${reps}` : load);
+      sets.push(set);
       previous = row;
     }
   }

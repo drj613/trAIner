@@ -16,6 +16,7 @@ type Appearance = {
   theme: Theme;
   irisMode: IrisMode;
   isIrisMobile: boolean;
+  phone: boolean;
   setTheme: (theme: Theme) => void;
   setIrisMode: (mode: IrisMode) => void;
 };
@@ -30,6 +31,10 @@ export function useAppearance() {
 
 export function useIsIrisMobile() {
   return useContext(AppearanceContext)?.isIrisMobile ?? false;
+}
+
+export function useIsPhone() {
+  return useContext(AppearanceContext)?.phone ?? false;
 }
 
 function useMedia(query: string) {
@@ -88,7 +93,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AppearanceContext.Provider value={{ theme, irisMode, isIrisMobile: theme === "iris" && phone, setTheme, setIrisMode }}>
+    <AppearanceContext.Provider value={{ theme, irisMode, phone, isIrisMobile: theme === "iris" && phone, setTheme, setIrisMode }}>
       {children}
     </AppearanceContext.Provider>
   );

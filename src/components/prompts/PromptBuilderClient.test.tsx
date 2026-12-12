@@ -3,9 +3,13 @@ import { MemoryRouter } from "react-router-dom";
 import { PromptDraftProvider } from "./PromptDraft";
 import { PromptBuilderClient } from "./PromptBuilderClient";
 import { DEFAULT_PERSONAS } from "@/lib/prompts/personas";
+import { logRepo } from "@/lib/storage/logRepo";
+import { localDateString } from "@/lib/workout/localDate";
+import { makeHistoryProjectionFixture } from "@/lib/workout/historyProjection.testFixtures";
 import type { ProfileDocument, PromptPresetDocument } from "@/lib/programs/types";
 
 let mockProfile: ProfileDocument | undefined;
+const mockHistory = makeHistoryProjectionFixture();
 
 jest.mock("@/components/app/LocalDataProvider", () => ({
   useLocalData: () => ({
@@ -15,6 +19,11 @@ jest.mock("@/components/app/LocalDataProvider", () => ({
     error: null,
     refresh: jest.fn().mockResolvedValue(undefined),
   }),
+}));
+
+jest.mock("@/lib/storage/logRepo", () => ({ logRepo: { list: jest.fn() } }));
+jest.mock("@/components/app/ExerciseNormalizationProvider", () => ({
+  useExerciseNormalization: () => ({ loaded: true, context: mockHistory.context }),
 }));
 
 let mockPresets: PromptPresetDocument[] = [];
@@ -474,6 +483,49 @@ test("keeps selected coach reference text collapsed initially", async () => {
 });
 
 describe("Prompt Studio draft", () => {
+  it("only shares a reviewed recap, keeps it out of presets and clears it on reset", async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const dialogProto = HTMLDialogElement.prototype;
+    const original = { showModal: dialogProto.showModal, close: dialogProto.close };
+    dialogProto.showModal = function () { this.open = true; };
+    dialogProto.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
+    const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      jest.mocked(logRepo.list).mockResolvedValue([{
+        ...mockHistory.logWithHighAndLowBar,
+        performedDate: localDateString(),
+      }]);
+      await renderBuilder(false);
+      expect(logRepo.list).not.toHaveBeenCalled();
+      const open = screen.getByRole("button", { name: /Plan my next block/ });
+      const copy = screen.getByRole("button", { name: /copy prompt/i });
+      await clickAndSettle(open);
+      await clickAndSettle(screen.getByRole("button", { name: "Review recap" }));
+      expect(screen.getByLabelText<HTMLTextAreaElement>("Edit training recap").value).toContain("225 lb × 5");
+      await clickAndSettle(screen.getByRole("button", { name: "Close training recap" }));
+      await clickAndSettle(copy);
+      expect(writeText.mock.calls[0][0]).not.toContain("## Recent training");
+
+      await clickAndSettle(open);
+      await clickAndSettle(screen.getByRole("button", { name: "Review recap" }));
+      fireEvent.change(screen.getByLabelText("Edit training recap"), { target: { value: "Only this recap." } });
+      await clickAndSettle(screen.getByRole("button", { name: "Add to prompt" }));
+      await clickAndSettle(copy);
+      expect(writeText.mock.calls[1][0]).toContain("## Recent training\nOnly this recap.");
+      expect(writeText.mock.calls[1][0]).not.toContain("225 lb × 5");
+      fireEvent.change(screen.getByPlaceholderText(/name this preset/i), { target: { value: "My mix" } });
+      await clickAndSettle(screen.getByRole("button", { name: "Save" }));
+      expect(promptPresetRepo.save.mock.calls[0][0]).not.toHaveProperty("recap");
+      await clickAndSettle(screen.getByRole("button", { name: "Reset prompt" }));
+      await clickAndSettle(copy);
+      expect(writeText.mock.calls[2][0]).not.toContain("Only this recap.");
+    } finally {
+      Object.assign(dialogProto, original);
+      confirm.mockRestore();
+    }
+  });
+
   it("combines a one-off request with temporary constraints even before a profile is saved", async () => {
     mockProfile = undefined;
     const writeText = jest.fn().mockResolvedValue(undefined);

@@ -342,7 +342,7 @@ describe("HistoryClient — all-time family history", () => {
       log("l-skipped", daysAgo(5), [{ exerciseId: "e9", exerciseName: "Deadlift", sets: [] }]),
     ]).install();
     renderHistory();
-    expect(await screen.findByText("1 movements · 2 workouts")).toBeInTheDocument();
+    expect(await screen.findByText("1 movement · 2 workouts")).toBeInTheDocument();
   });
 
   it("shows a date it cannot read rather than a wrong one", async () => {
@@ -358,5 +358,76 @@ describe("HistoryClient — all-time family history", () => {
     // `logLocalDate` has no date to report, so the row says so instead of
     // inventing one from an unreadable timestamp.
     expect(within(squat).getByText(/last —/)).toBeInTheDocument();
+  });
+});
+
+describe("Workout progress", () => {
+  it("shows an exact-rep best per version, leaving other versions unchanged", async () => {
+    const withSecondSet = {
+      ...squatLogs[0],
+      entries: [{
+        ...squatLogs[0].entries[0],
+        sets: [
+          { setNumber: 1, weight: 225, reps: 5 },
+          { setNumber: 2, weight: 95, unit: "kg" as const, reps: 8 },
+          { setNumber: 3, weight: 95, unit: "kg" as const, reps: 7 },
+        ],
+      }],
+    };
+    makeHistoryClientFixture([withSecondSet, squatLogs[1]]).install();
+    renderHistory();
+    const user = await openFamily(/^Squat\b/);
+    const panel = screen.getAllByTestId("version-summary").find(el => el.textContent?.includes("High Bar"))!;
+    expect(within(panel).getByText("95 kg × 8")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "5 reps" }));
+    expect(within(panel).getByText("225 lb × 5")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "10 reps" }));
+    expect(within(panel).getByText("No weighted set at exactly 10 reps.")).toBeInTheDocument();
+    const custom = within(panel).getByLabelText("Exact rep count");
+    await user.clear(custom);
+    await user.type(custom, "7");
+    expect(within(panel).getByText("95 kg × 7")).toBeInTheDocument();
+    expect(screen.getByText("275 lb × 3")).toBeInTheDocument();
+  });
+
+  it("opens an original workout by local day with notes, skipped sets and mixed units", async () => {
+    const session = {
+      ...squatLogs[0],
+      performedAt: "2026-02-10T02:00:00Z",
+      performedDate: "2026-02-09",
+      completedAt: "2026-02-10T03:00:00Z",
+      prescriptionSnapshot: { id: "d1", title: "Original day", dayNumber: 1, sections: [] },
+      dayNote: "Worked out late",
+      entries: [
+        {
+          ...squatLogs[0].entries[0],
+          notes: "Blue rack",
+          sets: [
+            { setNumber: 1, weight: 100, unit: "kg" as const, reps: 8, notes: "First set" },
+            { setNumber: 2, rawCell: "skip" },
+          ],
+        },
+        benchLog.entries[0],
+      ],
+    };
+    const skipped = { ...log("s", "2026-02-11T12:00:00Z", []), skippedAt: "2026-02-11T12:00:00Z", skipReason: "Travel" };
+    makeHistoryClientFixture([session, skipped]).install();
+    renderHistory();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Sessions" }));
+    const diary = within(screen.getByRole("region", { name: "Workout diary" }));
+    const [newer, older] = diary.getAllByRole("button");
+    expect(newer).toHaveTextContent("Skipped");
+    await user.click(newer);
+    expect(diary.getByText("Travel")).toBeInTheDocument();
+    expect(older).toHaveTextContent("Mon, Feb 9, 2026 · Completed");
+    expect(older).toHaveTextContent("Original day");
+    await user.click(older);
+    for (const text of ["Worked out late", "Blue rack", "100 kg × 8 · First set", "skip", "185 lb × 5"]) {
+      expect(diary.getByText(text)).toBeInTheDocument();
+    }
+    expect(diary.queryByRole("textbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Movements" }));
+    expect(screen.getByRole("button", { name: /^Squat\b/ })).toBeInTheDocument();
   });
 });

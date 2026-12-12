@@ -31,12 +31,12 @@ export async function chooseImportVersions(page: Page) {
  * Import a program via the /import UI if no program is loaded yet.
  * Returns when the Today screen shows workout content.
  */
-export async function seedDemoIfNeeded(page: Page) {
+export async function seedDemoIfNeeded(page: Page, routine = IMPORT_PROGRAM_JSON) {
   // Always import — tests use fresh browser contexts, so DB is empty
   await page.goto("import");
   // Wait for textarea to be ready
   await page.locator("textarea").waitFor({ state: "visible", timeout: 10000 });
-  await page.locator("textarea").fill(IMPORT_PROGRAM_JSON);
+  await page.locator("textarea").fill(routine);
   await page.waitForTimeout(300);
   const validate = page.getByRole("button", { name: /validate/i });
   await validate.waitFor({ state: "visible", timeout: 10000 });
@@ -81,12 +81,15 @@ export async function clearDb(page: Page) {
  * Click "Finish workout" and confirm the lock — finishing now requires a
  * two-step confirm ("Finish & lock" / "Finish anyway") before it saves.
  */
-export async function finishWorkout(page: Page) {
-  await page.getByRole("button", { name: /finish workout/i }).click();
+export async function finishWorkout(page: Page, { review = true } = {}) {
+  const finish = page.getByRole("button", { name: /finish workout/i });
+  const menu = page.getByRole("button", { name: "Workout actions" });
+  if (!await finish.isVisible() && await menu.isVisible()) await menu.click();
+  await finish.click();
   await page.getByRole("button", { name: /finish & lock|finish anyway/i }).click();
   // Finishing opens a "<Day> complete" summary dialog — dismiss it so it
   // doesn't intercept clicks on whatever the test does next.
-  await page.getByRole("button", { name: /review session/i }).click();
+  if (review) await page.getByRole("button", { name: /review session/i }).click();
 }
 
 /** Wait for IndexedDB to flush by yielding to the event loop */

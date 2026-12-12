@@ -112,7 +112,7 @@ export function DiffPage() {
   }
 
   return (
-    <div style={{ height: "calc(100dvh - 78px)", display: "flex", flexDirection: "column" }}>
+    <div style={{ height: "calc(100dvh - 78px - var(--app-bottom-nav-height, 0px))", display: "flex", flexDirection: "column" }}>
       {saveError && <p role="alert" style={{ color: "var(--bad)", fontSize: 12, fontFamily: "var(--font-ui)", padding: "0 16px" }}>{saveError}</p>}
       {previewResult.error && <p role="alert" style={{ color: "var(--bad)", fontSize: 12, padding: "0 16px" }}>{previewResult.error}</p>}
       <DiffReview

@@ -88,6 +88,7 @@ export function catalogItemForVersion(version: SelectableExercise): ExerciseCata
 
 function VersionRow({
   version,
+  lastSet,
   selected,
   matched,
   nested,
@@ -95,6 +96,7 @@ function VersionRow({
   onSelect,
 }: {
   version: SelectableExercise;
+  lastSet?: string;
   selected: boolean;
   matched: boolean;
   nested: boolean;
@@ -102,6 +104,8 @@ function VersionRow({
   onSelect: () => void;
 }) {
   const item = version.catalogItem;
+  const highlighted = selected ? mark === "radio" : matched;
+  const equipment = mark === "radio" ? item?.equipment : item?.equipment.slice(0, 1);
 
   return (
     <button
@@ -113,7 +117,7 @@ function VersionRow({
       style={{
         borderColor: "var(--line)",
         paddingLeft: nested ? 20 : 0,
-        background: matched && !selected ? "var(--accent-soft)" : "transparent",
+        background: highlighted ? "var(--accent-soft)" : "transparent",
       }}
     >
       {mark === "check" ? (
@@ -146,9 +150,12 @@ function VersionRow({
           style={{ color: "var(--fg-3)", fontFamily: "var(--font-ui)" }}
         >
           {item
-            ? `${item.muscles.primary.slice(0, 2).join(" · ")}${item.equipment[0] ? ` · ${item.equipment[0]}` : ""}`
+            ? [...item.muscles.primary.slice(0, 2), ...(equipment ?? [])].join(" · ")
             : "your exercise"}
         </p>
+        {lastSet && (
+          <p className="text-xs" style={{ color: "var(--accent)", fontWeight: 600 }}>Last set · {lastSet}</p>
+        )}
       </div>
     </button>
   );
@@ -157,23 +164,26 @@ function VersionRow({
 function FamilyRows({
   group,
   selectedIds,
+  lastSetsById,
+  expand,
   mark,
   onSelectVersion,
 }: {
   group: CatalogGroup;
   selectedIds: ReadonlySet<string>;
+  lastSetsById?: ReadonlyMap<string, string>;
+  expand: boolean;
   mark: "check" | "radio";
   onSelectVersion: (version: SelectableExercise) => void;
 }) {
-  // Open only when the query reached inside the family. A query that matched
-  // the family's own name has not asked for a version yet, so the family stays
-  // one quiet row.
+  // Open when a search reached inside the family or when this movement is
+  // the one being replaced. An ordinary family-name search stays collapsed.
   //
   // Derived from the current match, not seeded once: the row is mounted while
   // the user is still typing, so a `useState(...)` seed would freeze whatever
   // the half-typed query happened to match. The user's own click wins until the
   // query changes what the automatic answer would be.
-  const autoOpen = group.matchedVersionIds.length > 0;
+  const autoOpen = expand || group.matchedVersionIds.length > 0;
   const [clicked, setClicked] = useState<boolean | null>(null);
   const [lastAutoOpen, setLastAutoOpen] = useState(autoOpen);
   if (lastAutoOpen !== autoOpen) {
@@ -214,6 +224,7 @@ function FamilyRows({
         <VersionRow
           key={version.id}
           version={version}
+          lastSet={lastSetsById?.get(version.id)}
           selected={selectedIds.has(version.id)}
           matched={group.matchedVersionIds.includes(version.id)}
           nested
@@ -228,12 +239,16 @@ function FamilyRows({
 export function NestedExerciseList({
   groups,
   selectedIds,
+  lastSetsById,
+  expandedMovementId,
   mark,
   onSelectVersion,
   limit = PICKER_GROUP_LIMIT,
 }: {
   groups: readonly CatalogGroup[];
   selectedIds: ReadonlySet<string>;
+  lastSetsById?: ReadonlyMap<string, string>;
+  expandedMovementId?: string;
   mark: "check" | "radio";
   onSelectVersion: (version: SelectableExercise) => void;
   limit?: number;
@@ -253,6 +268,7 @@ export function NestedExerciseList({
             <VersionRow
               key={version.id}
               version={version}
+              lastSet={lastSetsById?.get(version.id)}
               selected={selectedIds.has(version.id)}
               matched={group.matchedVersionIds.includes(version.id)}
               nested={false}
@@ -264,6 +280,8 @@ export function NestedExerciseList({
           <FamilyRows
             key={group.id}
             group={group}
+            lastSetsById={lastSetsById}
+            expand={!!expandedMovementId && group.movementId === expandedMovementId}
             selectedIds={selectedIds}
             mark={mark}
             onSelectVersion={onSelectVersion}

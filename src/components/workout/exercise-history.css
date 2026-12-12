@@ -115,3 +115,15 @@
   padding: 4px 8px;
   font-size: 16px;
 }
+.exercise-history-last button {
+  background: var(--bg-1);
+  padding: 6px 9px;
+  min-height: 44px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: var(--wk-control);
+  text-align: left;
+  cursor: pointer;
+}
+.exercise-history-last button:active { border-color: var(--accent); }
+.exercise-history-last button span { color: var(--accent); font-size: 14px; }
+.exercise-history-last p { font-size: 13px; margin: 8px 0 0; color: var(--fg-2); }

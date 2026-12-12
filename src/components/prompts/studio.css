@@ -33,6 +33,58 @@
 .studio .input { padding: 9px 11px; border-color: var(--line-2); border-radius: var(--r); font-size: var(--fs); line-height: 1.5; }
 .studio .input:focus { outline: none; border-color: var(--accent); }
 .studio-brief { resize: vertical; min-height: 72px; }
+.recap-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+}
+.recap-trigger svg { color: var(--accent); flex: none; }
+.recap-trigger svg:last-child { margin-left: auto; }
+.recap-trigger strong { font-weight: 620; }
+.recap-trigger .studio-caption { display: block; margin-top: 2px; }
+.recap-dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, 560px);
+  max-width: 100%;
+  max-height: calc(100dvh - 24px);
+  margin: auto auto 0;
+  padding: 0 16px env(safe-area-inset-bottom);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  color: var(--fg);
+}
+.recap-dialog::backdrop { background: rgb(0 0 0 / .45); }
+body:has(.recap-dialog[open]) { overflow: hidden; }
+.recap-dialog header { padding-top: 6px; }
+.recap-dialog footer { padding: 12px 0; display: flex; gap: 6px; border-top: 1px solid var(--line); }
+.recap-dialog footer .button { flex: 1; }
+.recap-dialog :is(button,.studio-toggle,.input) { min-height: 44px; scroll-margin-block: 8px; }
+.recap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: 8px 14px;
+}
+.recap-body > * { flex: none; min-width: 0; overflow-wrap: anywhere; }
+/* These controls are already full-size. Extra touch padding would scroll the sheet sideways. */
+.recap-body :is(.btn, .button)::after { width: 100%; }
+.recap-body select { height: 44px; }
+.recap-body > label, .recap-body strong { font-size: 14px; font-weight: 600; }
+.recap-body .studio-toggle { border-top: 1px solid var(--line); }
+.recap-body .input { width: 100%; min-width: 0; font-size: 16px; }
+.recap-weeks { display: flex; gap: 6px; }
+.recap-weeks button { flex: 1; font-size: 14px; font-weight: 550; cursor: pointer; border-radius: var(--r); border: 1px solid var(--line-2); }
+.recap-weeks button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .studio-caption, .studio-note { color: var(--fg-3); font-size: 13px; line-height: 1.55; font-weight: 400; }
 .studio-note { padding: 10px 12px; background: var(--bg-2); border-radius: var(--r); color: var(--fg-2); }
 .studio-summary { font-weight: 600; list-style: none; cursor: pointer; min-height: 40px; }

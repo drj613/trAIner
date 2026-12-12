@@ -28,13 +28,19 @@ Already have a routine? Choose **Import** to paste or upload its JSON, or **Rout
 3. Paste the prompt into your AI chat. Discuss the plan, then send `GENERATE IT` in all caps when you want the routine JSON.
 4. Go to **Import**, paste the JSON and review the exercise matches. Save the routine to find it in **Routines**.
 
-The studio keeps your draft in memory as you move between screens. Reloading the app or choosing **Reset prompt** clears the draft. Save a preset to reuse coach selections, edited instructions, field choices and optional coaching. Your routine brief and temporary injuries belong only to the current draft.
+To build on your recent training, tap **Plan my next block** under the brief. Choose two or four weeks, a routine and the lifts to include. **Review recap** lets you edit the dates and sets before adding them to the prompt. The recap uses completed workouts and leaves out skipped sessions, notes and free-text cells. Profile and injury settings apply separately. Check **Preview** to see exactly what you’ll share.
+
+The studio keeps your draft in memory as you move between screens. Reloading the app or choosing **Reset prompt** clears the draft. Save a preset to reuse coach selections, edited instructions, field choices and optional coaching. Your routine brief, training recap and temporary injuries belong only to the current draft.
 
 ### Logging a workout
 
 - Go to **Today** to see the next incomplete workout in your active routine.
-- Tap any set to log reps and weight. The app tracks your history across sessions.
-- **History** shows a full log of past workouts. **Profile** shows the training heatmap and bodyweight history.
+- Tap an exercise name to see **Last time**. On your phone, tap a previous set to load its weight and reps into the next empty set. Adjust the numbers and tap **Log set**. Tap **Repeat** for another identical set. **Undo** is available for eight seconds.
+- The bottom bar follows the exercise you tap and switches to **Finish workout** after the final set. Tap the three dots beside it to finish early, add a day note, skip the day or turn on **Auto-start rest**. You can also type directly into any set cell.
+- Automatic rest starts after a recorded set or a full superset or circuit round. The timer uses the exercise’s rest interval, with a 90-second fallback. An explicit zero means no rest. Tap the countdown to pause or resume, **+30s** to extend it or **Skip** to dismiss it.
+- If equipment is busy, choose **More → Replace** before logging that exercise. Filter by available equipment and check the last weight for each alternative. Select **Keep the original load** only if you want to carry it over, then review the change.
+- When you finish, tap a change under **Since last time** to compare the original sets. Comparisons use the same exercise variation and a shared load or rep count.
+- In **History → Movements**, open a lift and choose a rep count to see your heaviest matching set and its date. **History → Sessions** lets you open a whole workout by week, including its notes. **Profile** shows your training heatmap and bodyweight history.
 
 ### Routine analysis
 
