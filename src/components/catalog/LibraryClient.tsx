@@ -21,6 +21,7 @@ import type {
   ExerciseIdentityResult,
 } from "@/lib/catalog/identity";
 import { normalizeExerciseName, toTitleCase } from "@/lib/catalog/normalize";
+import type { OecEntry } from "@/lib/catalog/oec";
 import type { ProgramDay, ProgramDocument, UserExerciseDocument, WorkoutLogDocument } from "@/lib/programs/types";
 import { logRepo } from "@/lib/storage/logRepo";
 import { readableEntries, textOf } from "@/lib/workout/historyUtils";
@@ -370,6 +371,28 @@ function countVersions(groups: readonly CatalogGroup[]): number {
 
 // ─── Exercise row ─────────────────────────────────────────────────────────────
 
+const precisionLabels: Record<OecEntry["precision"], string> = {
+  specified: "Specified",
+  partial: "Partial match · some details are outside the code",
+  broader: "Broader movement · the name is more specific",
+  uncertain: "Uncertain match",
+  session: "Session-level activity",
+  unspecified: "Movement unspecified",
+};
+
+function OecDetails({ entry }: { entry: OecEntry }) {
+  return (
+    <div style={{ marginBottom: 12, fontSize: 12, color: "var(--fg-2)", overflowWrap: "anywhere" }}>
+      <div className="tx-up" style={{ marginBottom: 4 }}>Open Exercise Codes</div>
+      <code style={{ color: "var(--fg)" }}>{entry.codes.join(entry.kind === "choice" ? " or " : " → ")}</code>
+      <div>{precisionLabels[entry.precision]}</div>
+      {entry.id === entry.preferredId && entry.aliases.length > 0 && (
+        <div style={{ marginTop: 4 }}>OEC aliases · {entry.aliases.join(" · ")}</div>
+      )}
+    </div>
+  );
+}
+
 function correctionTargetForVersion(version: SelectableExercise): CorrectionTarget {
   return version.catalogItem
     ? { kind: "catalog-exercise", exerciseId: version.id, name: version.name }
@@ -394,6 +417,7 @@ function ExerciseRow({
   nested?: boolean;
 }) {
   const item = version.catalogItem;
+  const hints = item?.aliases.filter(alias => !version.oec?.aliases.includes(alias)) ?? [];
   const [open, setOpen] = useState(false);
   const [correcting, setCorrecting] = useState(false);
 
@@ -428,9 +452,7 @@ function ExerciseRow({
             style={{
               fontSize: 14,
               fontWeight: 500,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              overflowWrap: "anywhere",
             }}
           >
             {toTitleCase(version.name)}
@@ -465,11 +487,12 @@ function ExerciseRow({
             borderBottom: "1px solid var(--line)",
           }}
         >
-          {item && item.aliases.length > 0 && (
+          {version.oec && <OecDetails entry={version.oec} />}
+          {hints.length > 0 && (
             <div style={{ marginBottom: 8 }}>
-              <div className="tx-up" style={{ marginBottom: 4 }}>aliases</div>
+              <div className="tx-up" style={{ marginBottom: 4 }}>search terms</div>
               <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                {item.aliases.slice(0, 6).map((a: string, j: number) => (
+                {hints.slice(0, 6).map((a, j) => (
                   <span
                     key={j}
                     style={{
@@ -485,7 +508,7 @@ function ExerciseRow({
                     {a}
                   </span>
                 ))}
-                {item.aliases.length > 6 && (
+                {hints.length > 6 && (
                   <span
                     style={{
 
@@ -494,7 +517,7 @@ function ExerciseRow({
                       alignSelf: "center",
                     }}
                   >
-                    +{item.aliases.length - 6} more
+                    +{hints.length - 6} more
                   </span>
                 )}
               </div>
@@ -504,7 +527,7 @@ function ExerciseRow({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
               gap: 6,
 
               fontSize: 12,
@@ -520,9 +543,7 @@ function ExerciseRow({
                 <div
                   style={{
                     color: "var(--fg-2)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    overflowWrap: "anywhere",
                   }}
                 >
                   {val}
@@ -543,6 +564,18 @@ function ExerciseRow({
               </button>
             )}
           </div>
+
+          {!!version.otherSetups?.length && (
+            <div style={{ marginTop: 12 }}>
+              <div className="tx-up">Other setups</div>
+              <p style={{ fontSize: 12, color: "var(--fg-2)", margin: "4px 0" }}>
+                Each setup keeps its own workout history.
+              </p>
+              {version.otherSetups.map(setup => (
+                <ExerciseRow key={setup.id} version={setup} standalone={standalone} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -798,8 +831,8 @@ export function LibraryClient() {
     <div className="progress-screen">
       <ProgressScreenStyles />
       {/* Header */}
-      <PageHeader title="Library" description={`${isFiltered ? `${totalShown.toLocaleString()} of ` : ""}${exerciseCatalog.length.toLocaleString()} exercises`} />
-      <p style={{ fontSize: 14, color: "var(--fg-2)", margin: "0 0 12px" }}>Browse movements, versions and exercise details.</p>
+      <PageHeader title="Library" description={`${isFiltered ? `${totalShown.toLocaleString()} of ` : ""}${countVersions(allGroups).toLocaleString()} exercises`} />
+      <p style={{ fontSize: 14, color: "var(--fg-2)", margin: "0 0 12px" }}>Find a movement by name, alias or OEC code. Open an exercise to see its setups.</p>
 
       {/* Search */}
       <div
@@ -923,7 +956,7 @@ export function LibraryClient() {
         }}
       >
         <span>
-          exercises.generated.json · {exerciseCatalog.length} entries ·{" "}
+          {exerciseCatalog.length.toLocaleString()} built-in setups ·{" "}
           <span style={{ color: "var(--fg-2)" }}>local catalog</span>
         </span>
       </div>

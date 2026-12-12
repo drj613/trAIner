@@ -399,6 +399,10 @@ export function resolveExerciseIdentity(
     if (canonicalExerciseId) {
       const byCanonicalId = resolveCanonicalId(canonicalExerciseId, input, context);
       if (byCanonicalId) return byCanonicalId;
+      // An explicit custom setup can have the same display name as a built-in.
+      // Falling through to resolveName would lend its weights to that built-in.
+      const custom = context.userExercises.find(exercise => exercise.id === canonicalExerciseId);
+      if (custom) return resultForConcrete({ item: customExerciseAsCatalogItem(custom), source: "catalog-id" }, input, context);
     }
     const performedName = readableName(input.performedName);
     return performedName

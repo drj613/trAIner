@@ -73,7 +73,7 @@ const DERIVED_INDEX =
  * file.
  */
 const CATALOG_REFERENCE =
-  /\bexerciseCatalog\b|\bcatalogIndex\b|\b(?:exercises|movements|modifiers|importDisambiguations|legacyRedirects)\.generated\.json\b/;
+  /\bexerciseCatalog\b|\bcatalogIndex\b|\b(?:exercises|movements|modifiers|importDisambiguations|legacyRedirects|oec)\.generated\.json\b/;
 
 /**
  * The shared entry points identity may be decided through. A `"resolver"` row
@@ -124,6 +124,7 @@ const IDENTITY_CONSUMERS: ReadonlyArray<{
 }> = [
   // --- the resolver and the data it reads ------------------------------------
   { file: "src/lib/catalog/identity.ts", verdict: "resolver", via: "ExerciseIdentityResolver", why: "the resolver itself" },
+  { file: "src/lib/catalog/oec.ts", verdict: "declaration", declares: ["oecRelease"], why: "declares the pinned OEC catalogue and builds its name and code indexes from the bundled records" },
   { file: "src/lib/catalog/exercises.ts", verdict: "declaration", declares: ["exerciseCatalog"], why: "declares the catalogue; reads nothing out of it" },
   {
     file: "src/lib/catalog/registries.ts",

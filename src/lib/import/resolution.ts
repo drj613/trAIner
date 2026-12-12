@@ -11,6 +11,7 @@ import type {
 import { baseExercisePath, overrideExercisePath } from "@/lib/import/paths";
 import { getOverrideReplacementDays } from "@/lib/programs/overrides";
 import { prepareImportName } from "@/lib/catalog/identity";
+import { oecCodeInput, resolvedCodeLabel } from "@/lib/catalog/oec";
 import { normalizeExerciseName } from "@/lib/catalog/normalize";
 import { disambiguationsByNormalizedName } from "@/lib/catalog/registries";
 
@@ -64,6 +65,8 @@ export type ResolutionItem = {
   rawName: string;
   sectionType: string;
   suggestions: ExerciseSuggestion[];
+  requiresChoice?: boolean;
+  issue?: string;
 };
 
 export type Resolution = {
@@ -125,6 +128,8 @@ export function extractUnresolvedExercises(
       rawName,
       sectionType: w.sectionType ?? "strength",
       suggestions: w.suggestions ?? [],
+      ...(w.code === "oec-unresolved" || oecCodeInput(rawName) !== undefined ? { requiresChoice: true } : {}),
+      ...(w.code === "oec-unresolved" ? { issue: w.message } : {}),
     });
   }
   return items;
@@ -198,7 +203,7 @@ export function buildInitialResolutions(
 ): Record<string, string> {
   const result: Record<string, string> = {};
   for (const item of items) {
-    if (AUTO_CUSTOM_SECTION_TYPES.has(item.sectionType) || item.suggestions.length === 0) {
+    if (!item.requiresChoice && (AUTO_CUSTOM_SECTION_TYPES.has(item.sectionType) || item.suggestions.length === 0)) {
       result[item.path] = CUSTOM_ID;
     }
   }
@@ -499,7 +504,7 @@ export function applyResolutionsWithStats(
         const id = resMap.get(p);
         if (id && id !== CUSTOM_ID) {
           recordPatch(p);
-          return { ...ex, canonicalExerciseId: id };
+          return { ...ex, name: resolvedCodeLabel(ex.name, id), canonicalExerciseId: id };
         }
         return ex; // matched the guard but no usable resolution; stop
       }

@@ -9,7 +9,8 @@
     "docs:flows": "bash scripts/render-user-flows.sh",
     "build": "vite build",
     "catalog:build": "bun scripts/catalog-normalization/compiler/compile.ts --stage complete --write",
-    "catalog:check": "bun scripts/catalog-normalization/compiler/check.ts",
+    "catalog:check": "bun scripts/catalog-normalization/compiler/check.ts && bun scripts/oec/check.ts",
+    "oec:generate": "bun scripts/oec/generate.ts",
     "catalog:test": "jest --runInBand scripts/catalog-normalization/compiler scripts/catalog-expansion",
     "catalog:search": "bun scripts/catalog-expansion/cli.ts",
     "catalog:ingest-sources": "bun scripts/build-exercise-catalog.mjs --output scripts/catalog-normalization/staging/catalog-candidate.json",
@@ -23,7 +24,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:e2e": "playwright test",
-    "test:e2e:production": "bun run build && playwright test --config playwright.production.config.ts",
+    "test:e2e:production": "NODE_ENV=production bun run build && playwright test --config playwright.production.config.ts",
     "test:e2e:ui": "playwright test --ui",
     "docs:flows:capture": "bun run build && playwright test --config scripts/capture-user-flows/playwright.config.ts"
   },

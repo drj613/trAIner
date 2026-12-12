@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { Link, useNavigate } from "react-router-dom";
 import { Copy, FileUp, Save, Wand2 } from "lucide-react";
 import { parseProgramJson, ImportError, type ImportReview } from "@/lib/import/parser";
+import { resolvedCodeLabel } from "@/lib/catalog/oec";
 import type { RecoveryReason } from "@/lib/import/sanitizeJson";
 import { buildRecoveryPrompt } from "@/lib/prompts/builder";
 import {
@@ -27,6 +28,8 @@ import { exerciseCatalog } from "@/lib/catalog/exercises";
 import { toTitleCase } from "@/lib/catalog/normalize";
 import { aliasRepo } from "@/lib/storage/aliasRepo";
 import { userExerciseRepo } from "@/lib/storage/userExerciseRepo";
+import { normalizationOverrideRepo } from "@/lib/storage/normalizationOverrideRepo";
+import { createMigrationContext } from "@/lib/storage/migrations/v10Identity";
 import { useLocalData } from "@/components/app/LocalDataProvider";
 import { ResolutionStep } from "./ResolutionStep";
 import type { UserExerciseDocument } from "@/lib/programs/types";
@@ -218,12 +221,14 @@ export function ImportClient() {
     setParseError(null);
     setIsValidating(true);
     try {
-      const [aliases, userExs] = await Promise.all([
+      const [aliases, userExs, overrides] = await Promise.all([
         aliasRepo.list(),
         userExerciseRepo.list(),
+        normalizationOverrideRepo.list(),
       ]);
       setUserExercises(userExs);
-      const result = parseProgramJson(json, undefined, aliases, userExs);
+      const context = createMigrationContext(aliases, userExs, overrides);
+      const result = parseProgramJson(json, undefined, aliases, userExs, context);
       const nextDraft = createImportDraft(result, json);
       setDraft(nextDraft);
       const reviewResult = { ...result, warnings: [...nextDraft.currentWarnings, ...nextDraft.correctionHistory] };
@@ -656,6 +661,7 @@ function syncResolvedEditingMetadata(program: ImportReview["program"]): ImportRe
     const templateExercise = templateExercises.find((exercise) => exercise.id === binding.templateElementId);
     if (occurrenceExercise?.canonicalExerciseId && templateExercise) {
       templateExercise.canonicalExerciseId = occurrenceExercise.canonicalExerciseId;
+      templateExercise.name = resolvedCodeLabel(templateExercise.name, occurrenceExercise.canonicalExerciseId);
     }
   }
   return resolved;

@@ -6,6 +6,7 @@ import { ImportWarnings } from "./ImportWarnings";
 import { EditScopeControl } from "@/components/workout/EditScopeControl";
 import { EditImpactPreview } from "@/components/workout/EditImpactPreview";
 import { exerciseCatalog } from "@/lib/catalog/exercises";
+import { oecSearchMatches, referenceForExercise } from "@/lib/catalog/oec";
 import { toTitleCase } from "@/lib/catalog/normalize";
 import { moveItem } from "@/lib/ui/reorder";
 
@@ -15,6 +16,15 @@ type Props = {
   corrections: ImportWarning[];
   onChange: (program: ProgramDocument) => void;
 };
+
+function SetupLabel({ exercise }: { exercise: ProgramExercise }) {
+  const ref = referenceForExercise(exercise);
+  if (!ref) return null;
+  const setup = exerciseCatalog.find(item => item.id === ref.versionId); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+  return <div className="text-xs muted">
+    OEC {ref.code}{setup && setup.name !== exercise.name ? ` · ${setup.name}` : ""}
+  </div>;
+}
 
 export function ImportReviewEditor({ program, warnings, corrections, onChange }: Props) {
   const days = useMemo(() => getRenderableDays(program), [program]);
@@ -175,7 +185,10 @@ export function ImportReviewEditor({ program, warnings, corrections, onChange }:
               <summary className="text-xs muted cursor-pointer">View exercises</summary>
               <ul className="stack mt-2" style={{ gap: 4 }}>
                 {exercises.map((exercise) => <li key={exercise.id} className="flex flex-wrap justify-between gap-2 text-sm min-w-0">
-                  <span style={{ overflowWrap: "anywhere" }}>{exercise.name}</span>
+                  <div className="min-w-0" style={{ overflowWrap: "anywhere" }}>
+                    <span>{exercise.name}</span>
+                    <SetupLabel exercise={exercise} />
+                  </div>
                   <span className="text-xs muted">{exercise.sets ?? 3} sets × {exercise.reps ?? "reps unspecified"}</span>
                 </li>)}
               </ul>
@@ -253,7 +266,9 @@ function ExerciseEditor({ exercise, groups, onFields, onRemove, onGroupChange }:
   const [sets, setSets] = useState(String(exercise.sets ?? 3));
   const [reps, setReps] = useState(exercise.reps ?? "");
   const [catalogQuery, setCatalogQuery] = useState("");
-  const catalogMatches = exerciseCatalog.filter((item) => toTitleCase(item.name).toLowerCase().includes(catalogQuery.toLowerCase())).slice(0, 30); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+  const catalogMatches = exerciseCatalog.filter((item) => // Exact concrete metadata lookup; grouping is intentionally not performed here.
+    item.name.toLowerCase().includes(catalogQuery.toLowerCase()) || oecSearchMatches(item, catalogQuery),
+  ).slice(0, 30);
   const chosenExercise = exerciseCatalog.find((item) => item.id === exercise.canonicalExerciseId); // Exact concrete metadata lookup; grouping is intentionally not performed here.
   if (chosenExercise && !catalogMatches.some((item) => item.id === chosenExercise.id)) catalogMatches.unshift(chosenExercise);
   useEffect(() => {

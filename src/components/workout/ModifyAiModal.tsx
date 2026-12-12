@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { parseLooseJson } from "@/lib/import/sanitizeJson";
 import { normalizePayload } from "@/lib/import/parser";
+import { useExerciseNormalization } from "@/components/app/ExerciseNormalizationProvider";
+import { oecCodeInput, oecForId, referenceForExercise } from "@/lib/catalog/oec";
 import { remapExerciseIds } from "@/lib/workout/programDiff";
 import { useFocusTrap } from "@/lib/workout/useFocusTrap";
 import type { ImportWarning, ProgramDay } from "@/lib/programs/types";
@@ -35,6 +37,10 @@ export function buildPrompt(day: ProgramDay): string {
         if (ex.rest) detail.push(`rest ${ex.rest}`);
         const suffix = detail.length ? ` (${detail.join(", ")})` : "";
         lines.push(`  - ${ex.name}${suffix}`);
+        const ref = referenceForExercise(ex);
+        if (ref && ref.versionId && (oecForId(ref.versionId)?.versionIds.length ?? 0) > 1) {
+          lines.push(`    Keep this "oec" field for this setup only: ${JSON.stringify(ref)}`);
+        }
         if (ex.notes) lines.push(`    note: ${ex.notes}`);
       }
     }
@@ -61,6 +67,7 @@ export function buildPrompt(day: ProgramDay): string {
 }
 
 export function ModifyAiModal({ currentDay, onApply, onClose }: Props) {
+  const { context } = useExerciseNormalization();
   const [json, setJson] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -101,7 +108,15 @@ export function ModifyAiModal({ currentDay, onApply, onClose }: Props) {
     }
 
     try {
-      const { program, warnings } = normalizePayload(raw as Record<string, unknown>);
+      const { program, warnings } = normalizePayload(
+        raw as Record<string, unknown>, undefined, context.aliases, context.userExercises, context, currentDay,
+      );
+      const unresolved = warnings.find(warning => warning.code === "oec-unresolved" ||
+        (warning.resolutionKind && warning.rawName && oecCodeInput(warning.rawName) !== undefined));
+      if (unresolved) {
+        setError(unresolved.message);
+        return;
+      }
       const parsedDay = program.days[0];
       if (!parsedDay) {
         setError("No day found in the pasted JSON.");

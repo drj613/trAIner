@@ -80,62 +80,56 @@ export function diffDays(before: ProgramDay, after: ProgramDay): ExerciseDiff[] 
   return result;
 }
 
-/**
- * Re-maps exercise IDs in `parsed` to match IDs in `original` by exercise name.
- * This is needed because the parser generates fresh UUIDs — without re-mapping,
- * every exercise would appear as removed+added instead of modified.
- *
- * Only matches by name (case-insensitive, trimmed). If an exercise name is new,
- * the parser-generated UUID is kept so it correctly appears as "added" in the diff.
- * Positional fallback is intentionally omitted: if AI replaces Row with Pull-up
- * at the same slot, we want "Row removed, Pull-up added", not "Row modified to Pull-up".
- */
-export function remapExerciseIds(original: ProgramDay, parsed: ProgramDay): ProgramDay {
-  // Build sectionId:name -> id map from original to avoid collisions when
-  // two exercises in different sections share the same name (H9).
-  // Falls back to a global name lookup if the section id doesn't match,
-  // so the remapping still works when the AI rearranges sections.
-  const sectionNameToId = new Map<string, string>(); // "${sectionId}:${name}" -> id
-  const globalNameToId = new Map<string, string>();  // fallback: name -> id
+// Use the concrete setup to distinguish repeated display names. Match a
+// position only when the key is unique on both sides, even after a reorder.
+function slotKeys(sectionId: string, exercise: ProgramExercise): string[] {
+  const name = exercise.name.toLowerCase().trim();
+  const id = exercise.canonicalExerciseId;
+  return [
+    ...(id ? [JSON.stringify([sectionId, name, id]), JSON.stringify([null, name, id])] : []),
+    JSON.stringify([sectionId, name]), JSON.stringify([null, name]),
+  ];
+}
 
-  for (const section of original.sections) {
+function uniqueSlots(day: ProgramDay) {
+  const slots = new Map<string, ProgramExercise | null>();
+  for (const section of day.sections) {
     for (const group of section.groups) {
-      for (const ex of group.exercises) {
-        const key = `${section.id}:${ex.name.toLowerCase().trim()}`;
-        sectionNameToId.set(key, sectionNameToId.has(key) ? "" : ex.id);
-        // Only set global entry if name is unique (first occurrence wins)
-        if (!globalNameToId.has(ex.name.toLowerCase().trim())) {
-          globalNameToId.set(ex.name.toLowerCase().trim(), ex.id);
-        } else {
-          // Mark as ambiguous so we don't fall back to the wrong id
-          globalNameToId.set(ex.name.toLowerCase().trim(), "");
+      for (const exercise of group.exercises) {
+        for (const key of slotKeys(section.id, exercise)) {
+          slots.set(key, slots.has(key) ? null : exercise);
         }
       }
     }
   }
+  return slots;
+}
 
-  const remappedSections = parsed.sections.map((section) =>
-    ({
+/** Preserve the slot ID for an unambiguous edit. A changed setup stays a
+ * removal plus an addition, even if the preferred name did not change. */
+export function remapExerciseIds(original: ProgramDay, parsed: ProgramDay): ProgramDay {
+  const before = uniqueSlots(original);
+  const after = uniqueSlots(parsed);
+  const claimed = new Set<string>();
+  function remap(sectionId: string, exercise: ProgramExercise) {
+    for (const key of slotKeys(sectionId, exercise)) {
+      const previous = before.get(key);
+      if (!previous || after.get(key) !== exercise || claimed.has(previous.id)) continue;
+      if (previous.canonicalExerciseId && exercise.canonicalExerciseId &&
+          previous.canonicalExerciseId !== exercise.canonicalExerciseId) continue;
+      claimed.add(previous.id);
+      return { ...exercise, id: previous.id };
+    }
+    return exercise;
+  }
+  return {
+    ...parsed,
+    sections: parsed.sections.map(section => ({
       ...section,
-      groups: section.groups.map((group) =>
-        ({
-          ...group,
-          exercises: group.exercises.map((ex) => {
-            const nameLower = ex.name.toLowerCase().trim();
-            // Try section-scoped key first
-            const sectionKey = `${section.id}:${nameLower}`;
-            const sectionId = sectionNameToId.get(sectionKey);
-            if (sectionId) return { ...ex, id: sectionId };
-            // Fall back to global only if the name is unambiguous
-            const globalId = globalNameToId.get(nameLower);
-            if (globalId) return { ...ex, id: globalId };
-            // No match or ambiguous — keep fresh UUID (it's a new or renamed exercise)
-            return ex;
-          }),
-        })
-      ),
-    })
-  );
-
-  return { ...parsed, sections: remappedSections };
+      groups: section.groups.map(group => ({
+        ...group,
+        exercises: group.exercises.map(exercise => remap(section.id, exercise)),
+      })),
+    })),
+  };
 }

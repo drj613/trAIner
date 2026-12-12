@@ -12,10 +12,8 @@ import { resolveExerciseIdentity, type ExerciseIdentityInput } from "@/lib/catal
 import { createMigrationContext } from "@/lib/storage/migrations/v10Identity";
 import { deriveNeedsReview, LibraryClient } from "./LibraryClient";
 
-// `Hatfield Squat` and `Barbell Back Squat` are both real catalogue entries
-// carrying `movementId: null`, so they resolve concretely but nest under no
-// family — the shape `Needs review` exists for. `High Bar Back Squat` is the
-// control: it already carries `movementId: "squat"`.
+// Hatfield Squat has no movement. High Bar Back Squat has one. Library
+// navigation can also use the movement on a different setup in an OEC group.
 function programExercise(name: string) {
   return { id: `slot-${name.toLowerCase().replace(/\W+/g, "-")}`, name, tags: emptyTags() };
 }
@@ -557,12 +555,31 @@ describe("LibraryClient — versions nested under their movement", () => {
 
   it("keeps an unassigned entry out of the family it is named after", async () => {
     const user = userEvent.setup();
-    const catalogue = await catalogueAfterSearch(user, "barbell back squat", /^quads/);
+    const catalogue = await catalogueAfterSearch(user, "hatfield squat", /^quads/);
 
-    // `barbell-back-squat` carries `movementId: null`, so it is its own row at
-    // the top level rather than a version of Squat.
     expect(within(catalogue).queryByRole("button", { name: /Squat movement/ })).toBeNull();
-    const row = within(catalogue).getByRole("button", { name: /Barbell Back Squat/ });
+    const row = within(catalogue).getByRole("button", { name: /Hatfield Squat/ });
     expect(row).toHaveAttribute("data-standalone", "true");
+    await user.click(row);
+    expect(within(catalogue).getByText("SQA1.EQSY.PRBR")).toBeInTheDocument();
+    expect(within(catalogue).getByText(/Partial match/)).toBeInTheDocument();
+  });
+
+  it("shows the preferred name under its existing family with each original setup correctable", async () => {
+    const user = userEvent.setup();
+    const ui = within(await catalogueAfterSearch(user, "barbell back squat", /^quads/));
+    expect(ui.getByRole("button", { name: /^Squat movement/ })).toBeInTheDocument();
+    const preferred = ui.getByRole("button", { name: /^Barbell Back Squat/ });
+    expect(preferred).toHaveAttribute("data-standalone", "false");
+    expect(ui.queryByRole("button", { name: /^Barbell Squat / })).toBeNull();
+
+    await user.click(preferred);
+    expect(ui.getByText("SQA1.EQBB.RKBR")).toBeInTheDocument();
+    expect(ui.getByText("OEC aliases · BB Squat")).toBeInTheDocument();
+    expect(ui.getByText("back squat")).toBeInTheDocument();
+    expect(ui.getByText("barbell-back-squat")).toBeInTheDocument();
+    await user.click(ui.getByRole("button", { name: /^Barbell Squat / }));
+    expect(ui.getByText("barbell-squat")).toBeInTheDocument();
+    expect(ui.getAllByRole("button", { name: "Change movement" })).toHaveLength(2);
   });
 });

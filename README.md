@@ -99,6 +99,8 @@ bun run build
 
 ## Exercise Catalog
 
+The Library and exercise pickers use [Open Exercise Codes (OEC)](docs/oec.md) to group synonyms. Search for `BB Curl`, `Curl – Barbell` or `SFA1.EQBB` to find Barbell Curl. Open **Other setups** to use a previous version with its own weight history. The catalog works offline after installation.
+
 The bundled catalog merges four sources:
 
 - [`yuhonas/free-exercise-db`](https://github.com/yuhonas/free-exercise-db) — fetched at build time

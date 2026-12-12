@@ -1,3 +1,6 @@
+import { exerciseCatalog } from "./exercises";
+import { resolveExerciseIdentity } from "./identity";
+import { createMigrationContext } from "@/lib/storage/migrations/v10Identity";
 import {
   filterGroupVersions,
   groupCatalogItems,
@@ -272,5 +275,68 @@ describe("filterGroupVersions", () => {
     // highlighted would open the family on a row that is not there.
     expect(kept[0].matchedVersionIds).toEqual([]);
     expect(versionIdsOf(kept, "movement:squat")).toEqual(["barbell-squat"]);
+  });
+});
+
+describe("OEC display groups", () => {
+  const context = createMigrationContext([], [], []);
+  const selectable = exerciseCatalog.map(item => ({
+    id: item.id, name: item.name, source: "bundled" as const, catalogItem: item,
+  }));
+  const groups = groupCatalogItems(selectable, input => resolveExerciseIdentity(input, context));
+  const versions = groups.flatMap(group => group.versions);
+
+  it("lists each preferred name once and retains every shipped ID with its original metadata", () => {
+    const setups = versions.flatMap(version => [version, ...(version.otherSetups ?? [])]);
+    expect(versions).toHaveLength(2970);
+    expect(versions.every(version => version.oec?.preferredId === version.id)).toBe(true);
+    expect(setups.map(setup => setup.id).sort()).toEqual(exerciseCatalog.map(item => item.id).sort());
+    expect(setups.every(setup => setup.catalogItem === context.catalogById.get(setup.id))).toBe(true);
+    expect(groups.filter(group => !group.standalone)).toHaveLength(13);
+  });
+
+  it.each(["BB Curl", "bb-curl", "Curl – Barbell", "Biceps Curls With Barbell", "sfa1.eqbb"])(
+    "finds the preferred name and every setup for %s", query => {
+      const curls = searchCatalogGroups(groups, query).find(group => group.movementId === "curl")!;
+      expect(curls.matchedVersionIds).toContain("barbell-curl");
+      const row = curls.versions.find(version => version.id === "barbell-curl")!;
+      expect(row.otherSetups?.map(setup => setup.id)).toEqual(["biceps-curls-with-barbell", "curl-barbell"]);
+    },
+  );
+
+  it("keeps an exact name visible ahead of the picker result limit", () => {
+    const matches = searchCatalogGroups(groups, "Row");
+    expect(matches.length).toBeGreaterThan(60);
+    expect(matches[0].matchedVersionIds).toContain("row");
+  });
+
+  it("retains only matching setups across successive filters, even if the preferred one drops out", () => {
+    const curls = searchCatalogGroups(groups, "BB Curl");
+    const filtered = filterGroupVersions(curls, version => version.id === "curl-barbell");
+    expect(filtered).toMatchObject([{
+      matchedVersionIds: ["curl-barbell"], versions: [{ id: "curl-barbell", name: "Curl – Barbell", otherSetups: [] }],
+    }]);
+    expect(filterGroupVersions(filtered, version => version.id === "barbell-curl")).toEqual([]);
+    expect(versions.find(version => version.id === "barbell-curl")?.otherSetups).toHaveLength(2);
+  });
+
+  it("does not group distinct exercises that happen to share a code", () => {
+    expect(versions.filter(version => version.oec?.codes[0] === "SPA1.EQBB").map(version => version.id))
+      .toEqual(expect.arrayContaining(["barbell-bench-press", "bench-press-powerlifting"]));
+  });
+
+  it("keeps custom names and standalone corrections independent of the shipped group", () => {
+    const user = { id: "user-curl", name: "Barbell Curl", createdAt: "2026-11-01" };
+    const corrected = createMigrationContext([], [user], [{
+      id: "override-curl", targetKind: "exercise-id", targetValue: "curl-barbell",
+      movementId: null, movementModifierIds: [], updatedAt: "2026-11-01",
+    }]);
+    const result = groupCatalogItems([
+      ...selectable.filter(item => item.id === "barbell-curl" || item.id === "curl-barbell"),
+      { id: user.id, name: user.name, source: "user", userExercise: user },
+    ], input => resolveExerciseIdentity(input, corrected));
+    expect(idsOf(result)).toEqual(["movement:curl", "exercise:user-curl", "exercise:curl-barbell"]);
+    expect(result.flatMap(group => group.versions).filter(version => version.oec).map(version => version.id))
+      .toEqual(["barbell-curl"]);
   });
 });

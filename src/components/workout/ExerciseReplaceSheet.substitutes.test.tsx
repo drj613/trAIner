@@ -82,11 +82,11 @@ test("same movement opens with familiar versions first and the last actual set f
 
 test("does not carry the old prescription unless explicitly checked and resets that choice on a new pick", async () => {
   const { user, ui, onSelect } = setup();
-  await user.click(await ui.findByRole("button", { name: /Incline Dumbbell Bench Press/ }));
+  await user.click(await ui.findByRole("button", { name: /Incline Dumbbell Bench Press/, pressed: false }));
   const keep = ui.getByRole("checkbox", { name: /Keep the original load \(135 lb\)/ });
   expect(keep).not.toBeChecked();
   await user.click(keep);
-  await user.click(ui.getByRole("button", { name: /Machine Bench Press/ }));
+  await user.click(ui.getByRole("button", { name: /Machine Bench Press/, pressed: false }));
   expect(keep).not.toBeChecked();
   await user.click(ui.getByRole("button", { name: "Replace exercise" }));
   expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "machine-bench-press" }), false);
@@ -109,4 +109,24 @@ test("can look up alternatives but cannot relabel logged work", async () => {
   expect(onSelect).not.toHaveBeenCalled();
   await user.keyboard("{Escape}");
   expect(onClose).toHaveBeenCalled();
+});
+
+test("each alternate setup shows and selects only its own previous weight", async () => {
+  await logRepo.save({
+    ...lastWorkout, id: "another-setup", entries: [{
+      exerciseId: "other-incline", canonicalExerciseId: "incline-dumbbell-press",
+      sets: [{ setNumber: 1, weight: 60, reps: 5 }],
+    }],
+  });
+  const { ui, user, onSelect } = setup();
+  await ui.findByText("Last set · 17.5 kg × 7");
+  expect(ui.queryByText("Last set · 60 lb × 5")).toBeNull();
+  const setups = ui.getByRole("button", { name: "Other setups for Incline Dumbbell Bench Press" });
+  expect(setups).toHaveTextContent("1 logged");
+  await user.click(setups);
+  const alternate = ui.getByRole("button", { name: /^Incline Dumbbell Press .*60 lb × 5/ });
+  expect(alternate).not.toHaveTextContent("17.5 kg");
+  await user.click(alternate);
+  await user.click(ui.getByRole("button", { name: "Replace exercise" }));
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "incline-dumbbell-press" }), false);
 });

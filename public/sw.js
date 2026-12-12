@@ -8,7 +8,10 @@ const scopePath = new URL(self.registration.scope).pathname;
 const BASE = scopePath.endsWith("/") ? scopePath : scopePath + "/";
 // Real files only — SPA routes return 404-status HTML on GitHub Pages and
 // would fail cache.addAll (and be wrong to cache as distinct documents).
-const PRECACHE = [BASE, BASE + "manifest.webmanifest", BASE + "icon-192.png", BASE + "icon-512.png"];
+// Vite fills this list with the current build's hashed JS and CSS.
+const BOOT_ASSETS = [];
+const PRECACHE = [BASE, BASE + "manifest.webmanifest", BASE + "icon-192.png", BASE + "icon-512.png",
+  ...BOOT_ASSETS.map(file => BASE + file)];
 
 // Cap the runtime asset cache. Hashed filenames mean entries are immutable and
 // never invalidated, and CACHE_NAME is stable across deploys, so without a cap
@@ -20,7 +23,7 @@ const PRECACHE = [BASE, BASE + "manifest.webmanifest", BASE + "icon-192.png", BA
 const MAX_ASSET_ENTRIES = 20;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE)));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE)).then(() => trimAssetCache()));
   self.skipWaiting();
 });
 
@@ -104,10 +107,7 @@ self.addEventListener("fetch", (event) => {
           // The 404.html "?p=..." redirect still lands here as a navigation
           // to BASE (the query string isn't part of pathname), so deep links
           // still refresh the shell correctly.
-          // A deploy that only changes assets may not touch sw.js's bytes at
-          // all, so install-time precaching alone can't be relied on to keep
-          // this cached shell current — hence refreshing it here, on every
-          // successful navigation.
+          // Refresh the shell on root navigation for HTML-only updates too.
           if (response.ok && sameOrigin && url.pathname === BASE) cachePut(event, BASE, response);
           return response;
         })
@@ -117,7 +117,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Hashed build assets: cache-first (filenames are content-hashed, so a
-  // cached asset is immutable). Populated on first fetch after install.
+  // cached asset is immutable). Other assets are added on first fetch.
   if (sameOrigin && url.pathname.startsWith(BASE + "assets/")) {
     event.respondWith(
       caches.match(event.request).then((cached) => {

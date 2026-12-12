@@ -144,7 +144,7 @@ function VersionRow({
         />
       )}
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate">{toTitleCase(version.name)}</p>
+        <p className="text-sm font-medium" style={{ overflowWrap: "anywhere" }}>{toTitleCase(version.name)}</p>
         <p
           className="text-xs truncate"
           style={{ color: "var(--fg-3)", fontFamily: "var(--font-ui)" }}
@@ -158,6 +158,61 @@ function VersionRow({
         )}
       </div>
     </button>
+  );
+}
+
+function VersionChoices({
+  version, selectedIds, lastSetsById, mark, nested, matched, onSelectVersion,
+}: {
+  version: SelectableExercise;
+  selectedIds: ReadonlySet<string>;
+  lastSetsById?: ReadonlyMap<string, string>;
+  mark: "check" | "radio";
+  nested: boolean;
+  matched: boolean;
+  onSelectVersion: (version: SelectableExercise) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const others = version.otherSetups ?? [];
+  const row = (setup: SelectableExercise) => (
+    <VersionRow
+      key={setup.id}
+      version={setup}
+      lastSet={lastSetsById?.get(setup.id)}
+      selected={selectedIds.has(setup.id)}
+      matched={setup === version && matched}
+      nested={nested || setup !== version}
+      mark={mark}
+      onSelect={() => onSelectVersion(setup)}
+    />
+  );
+  if (!others.length) return row(version);
+
+  const selected = others.filter(setup => selectedIds.has(setup.id)).length;
+  const logged = others.filter(setup => lastSetsById?.has(setup.id)).length;
+  return (
+    <div>
+      {row(version)}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Other setups for ${toTitleCase(version.name)}`}
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-2 py-2 text-left text-xs border-b"
+        style={{
+          minHeight: 40, paddingLeft: nested ? 40 : 20, borderColor: "var(--line)",
+          color: selected ? "var(--accent)" : "var(--fg-2)",
+        }}
+      >
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <span>
+          {others.length} other setup{others.length === 1 ? "" : "s"}
+          {logged > 0 && ` · ${logged} logged`}
+          {selected > 0 && ` · ${selected} selected`}
+        </span>
+      </button>
+      {open && others.map(row)}
+    </div>
   );
 }
 
@@ -221,15 +276,15 @@ function FamilyRows({
         </span>
       </button>
       {open && group.versions.map((version) => (
-        <VersionRow
+        <VersionChoices
           key={version.id}
           version={version}
-          lastSet={lastSetsById?.get(version.id)}
-          selected={selectedIds.has(version.id)}
+          lastSetsById={lastSetsById}
+          selectedIds={selectedIds}
           matched={group.matchedVersionIds.includes(version.id)}
           nested
           mark={mark}
-          onSelect={() => onSelectVersion(version)}
+          onSelectVersion={onSelectVersion}
         />
       ))}
     </div>
@@ -265,15 +320,15 @@ export function NestedExerciseList({
       {shown.map((group) =>
         group.standalone ? (
           group.versions.map((version) => (
-            <VersionRow
+            <VersionChoices
               key={version.id}
               version={version}
-              lastSet={lastSetsById?.get(version.id)}
-              selected={selectedIds.has(version.id)}
+              lastSetsById={lastSetsById}
+              selectedIds={selectedIds}
               matched={group.matchedVersionIds.includes(version.id)}
               nested={false}
               mark={mark}
-              onSelect={() => onSelectVersion(version)}
+              onSelectVersion={onSelectVersion}
             />
           ))
         ) : (
