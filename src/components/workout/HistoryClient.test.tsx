@@ -5,6 +5,8 @@ import { useLocalData } from "@/components/app/LocalDataProvider";
 import { logRepo } from "@/lib/storage/logRepo";
 import type { WorkoutLogDocument } from "@/lib/programs/types";
 import { HistoryClient } from "./HistoryClient";
+import { SessionDiary } from "./SessionDiary";
+import { parseProgramJson } from "@/lib/import/parser";
 
 jest.mock("@/components/app/LocalDataProvider", () => ({
   useLocalData: jest.fn(),
@@ -388,6 +390,23 @@ describe("Workout progress", () => {
     await user.type(custom, "7");
     expect(within(panel).getByText("95 kg × 7")).toBeInTheDocument();
     expect(screen.getByText("275 lb × 3")).toBeInTheDocument();
+  });
+
+  it("shows the replacement title for a session in progress and the saved title after completion", () => {
+    const day = { day: 1, title: "Base", sections: [{ type: "strength", groups: [
+      { type: "single", exercises: [{ name: "Bench Press" }] },
+    ] }] };
+    const { program } = parseProgramJson(JSON.stringify({
+      title: "Block", weeks: 2, days: [day],
+      overrides: [{ scope: "week", weekNumber: 2, days: [{ ...day, title: "Deload" }] }],
+    }));
+    const session = { ...benchLog, programId: program.id, dayId: program.days[1].id };
+    const completed = { ...session, id: "prior", completedAt: session.performedAt,
+      prescriptionSnapshot: { ...program.days[1], title: "As logged" } };
+    render(<SessionDiary logs={[session, completed]} programs={[program]} />);
+    expect(screen.getByText("Deload")).toBeVisible();
+    expect(screen.getByText("As logged")).toBeVisible();
+    expect(screen.queryByText("Base")).toBeNull();
   });
 
   it("opens an original workout by local day with notes, skipped sets and mixed units", async () => {

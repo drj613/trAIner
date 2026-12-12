@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { ProgramDocument, WorkoutLogDocument, WorkoutSetLog } from "@/lib/programs/types";
+import { getRenderableDays } from "@/lib/programs/overrides";
 import { logLocalDate, sortableStamp } from "@/lib/workout/localDate";
 import { entryNote, entryPerformedName, readableEntries, readableSets, setHasData, textOf } from "@/lib/workout/historyUtils";
 import { previousSetLabel } from "@/lib/workout/historyProjection";
@@ -67,7 +68,9 @@ function DiarySession({ log, program }: { log: WorkoutLogDocument; program?: Pro
 }
 
 export function SessionDiary({ logs, programs }: { logs: WorkoutLogDocument[]; programs: ProgramDocument[] }) {
-  const routines = useMemo(() => new Map(programs.map(program => [program.id, program])), [programs]);
+  const routines = useMemo(() => new Map(programs.map(program => [
+    program.id, program.overrides?.length ? { ...program, days: getRenderableDays(program) } : program,
+  ])), [programs]);
   const weeks = useMemo(() => {
     const sorted = logs.map(log => {
       const date = logLocalDate(log);

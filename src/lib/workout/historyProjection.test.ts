@@ -17,6 +17,7 @@ import {
 } from "./historyProjection.testFixtures";
 import { resolveExerciseIdentity } from "@/lib/catalog/identity";
 import { parseProgramJson } from "@/lib/import/parser";
+import { getRenderableDays } from "@/lib/programs/overrides";
 import {
   backRack,
   barbell,
@@ -358,6 +359,43 @@ describe("unresolved records", () => {
     expect(projection.familySummaries.get(current.versionKey)?.workoutCount).toBe(2);
     expect(previousSessionForVersion(rows, logs, deload.id)?.sets).toEqual(base.entries[0].sets);
     expect(projection.rows).toHaveLength(logs.length);
+  });
+
+  it("matches unique lifts within a replacement week, even after regrouping, without guessing between repeats", () => {
+    const press = "Seated twin pulley press";
+    const curl = "Prone twin pulley curl";
+    const row = "Twin pulley test row";
+    const day = (title: string, names: string[], number = 1) => ({
+      day: number, title, sections: [{ type: "strength", name: title, groups: names.map(name => ({
+        type: "single", exercises: [{ name, sets: 2 }],
+      })) }],
+    });
+    const { program } = parseProgramJson(JSON.stringify({
+      title: "Block", weeks: 2,
+      days: [day("Main", [press, curl, curl, row]), day("Other", [press], 2)],
+      overrides: [{ scope: "week", weekNumber: 2, days: [day("Deload", [curl, row, press, row])] }],
+    }));
+    const [base, other, deload] = getRenderableDays(program);
+    const logs = [base, other].map((d, i) => ({
+      id: d.id, dayId: d.id, programId: program.id, performedAt: "2026-05-01T12:00:00Z",
+      entries: d.sections[0].groups.map(({ exercises: [ex] }) => ({
+        exerciseId: ex.id, exerciseName: ex.name, sets: [{ setNumber: 1, weight: 20 + i, reps: 8 }],
+      })),
+    }));
+    const projection = projectExerciseHistory(logs, context, [program]);
+    const matches = deload.sections[0].groups.map(({ exercises: [ex] }) => {
+      const identity = projection.resolveEntry(program.id, { exerciseId: ex.id, exerciseName: ex.name });
+      return rowsForVersion(projection, identity).map(r => r.logId);
+    });
+    expect(matches).toEqual([[], [], [base.id], []]);
+
+    // Without a bound day, matching just the name could borrow another
+    // day's load. Legacy backups must still show the original slot's rows.
+    const legacy = projectExerciseHistory(logs, context, [{ ...program, editing: undefined }]);
+    const replaced = deload.sections[0].groups[2].exercises[0];
+    const unresolved = legacy.resolveEntry(program.id, { exerciseId: replaced.id, exerciseName: press });
+    expect(rowsForVersion(legacy, unresolved)).toEqual([]);
+    expect(rowsForVersion(legacy, legacy.resolveEntry(program.id, logs[0].entries[0]))).toHaveLength(1);
   });
 
   it("keeps repeats of a shared ID together when a legacy routine has only partial bindings", () => {

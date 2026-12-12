@@ -20,7 +20,8 @@ import {
   type ExerciseIdentityResult,
 } from "@/lib/catalog/identity";
 import { normalizeExerciseName } from "@/lib/catalog/normalize";
-import type { ProgramDocument, WorkoutLogDocument, WorkoutLogEntry, WorkoutSetLog } from "@/lib/programs/types";
+import { getRenderableDays } from "@/lib/programs/overrides";
+import type { ProgramDay, ProgramDocument, WorkoutLogDocument, WorkoutLogEntry, WorkoutSetLog } from "@/lib/programs/types";
 import {
   deriveVolumeTrend,
   entryHasHistoryData,
@@ -106,6 +107,10 @@ export type ExerciseHistoryProjection = {
   versionSummaries: ReadonlyMap<string, VersionHistorySummary>;
 };
 
+function fullName(name: string) {
+  return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 /**
  * Key for an identity the resolver could not tie to a concrete catalogue
  * version. `groupKey` on its own is not enough: for a stored exercise it is
@@ -118,13 +123,13 @@ export type ExerciseHistoryProjection = {
  * (`identityCacheKey` below keys on the performed name too); qualifying the key
  * the same way keeps that distinction instead of throwing it away here.
  *
- * Normalizing means casing and punctuation do not split one exercise in two.
+ * Recurring lifts retain punctuation so setup details stay distinct.
  */
 function unresolvedKey(identity: ExerciseIdentityResult): string {
   // A weekly variant can also be an exercise swap. Only the same full label
   // on the same recurring slot can share name-only sets across occurrences.
   if (identity.groupKey.startsWith("template:") && identity.performedName) {
-    return `${identity.groupKey}#${identity.performedName.trim().toLowerCase().replace(/\s+/g, " ")}`;
+    return `${identity.groupKey}#${fullName(identity.performedName)}`;
   }
   const normalized = identity.performedName ? normalizeExerciseName(identity.performedName) : "";
   return normalized ? `${identity.groupKey}#${normalized}` : identity.groupKey;
@@ -229,21 +234,57 @@ function identityCacheKey(entry: HistoryEntry): string {
   ]);
 }
 
+// A replacement day may have new sections and groups. Only a unique, named
+// lift on both sides can reconnect it to the original day for history.
+function uniqueLifts(day: ProgramDay) {
+  const ids = new Map<string, string | null>();
+  if (!Array.isArray(day.sections)) return ids;
+  for (const section of day.sections) {
+    if (!Array.isArray(section?.groups)) continue;
+    for (const group of section.groups) {
+      if (!Array.isArray(group?.exercises)) continue;
+      for (const exercise of group.exercises) {
+        if (typeof exercise?.name !== "string") continue;
+        const name = fullName(exercise.name);
+        const unique = !ids.has(name) && !exercise.canonicalExerciseId && typeof exercise.id === "string";
+        ids.set(name, unique ? exercise.id : null);
+      }
+    }
+  }
+  return ids;
+}
+
 // The importer gives variants fresh IDs, including weeks that change only
 // reps or load. Older routines can bind a shared exercise ID in just one
 // week, so index by routine and exercise ID across all of its occurrences.
 function recurringSlots(programs: readonly ProgramDocument[]) {
   const slots = new Map<string, string | null>();
   for (const program of programs) {
-    const bindings = program.editing?.elementBindings;
-    if (!Array.isArray(bindings)) continue;
-    for (const binding of bindings) {
+    const editing = program.editing;
+    if (!editing || !Array.isArray(editing.elementBindings)) continue;
+    const slotKey = (id: string) => JSON.stringify([program.id, id]);
+    const templateKey = (id: string) => `template:${slotKey(id)}`;
+    for (const binding of editing.elementBindings) {
       if (binding?.kind !== "exercise" || typeof binding.templateElementId !== "string" ||
           !binding.templateElementId || typeof binding.occurrenceElementId !== "string" || !binding.occurrenceElementId) continue;
-      const key = JSON.stringify([program.id, binding.occurrenceElementId]);
-      const template = `template:${JSON.stringify([program.id, binding.templateElementId])}`;
+      const key = slotKey(binding.occurrenceElementId);
+      const template = templateKey(binding.templateElementId);
       // Conflicting bindings in an older backup give no reliable match.
       slots.set(key, slots.has(key) && slots.get(key) !== template ? null : template);
+    }
+    if (!program.overrides?.length || !Array.isArray(editing.dayBindings) || !Array.isArray(editing.templateDays)) continue;
+    const templates = new Map(editing.templateDays.filter(day => day?.id).map(day => [day.id, day]));
+    for (const [index, day] of getRenderableDays(program).entries()) {
+      if (day === program.days[index]) continue;
+      const bound = editing.dayBindings.filter(b => b?.occurrenceDayId === day.id);
+      const template = bound.length === 1 && templates.get(bound[0].templateDayId);
+      if (!template) continue;
+      const originals = uniqueLifts(template);
+      for (const [name, id] of uniqueLifts(day)) {
+        const originalId = originals.get(name);
+        if (!id || !originalId || slots.has(slotKey(id))) continue;
+        slots.set(slotKey(id), templateKey(originalId));
+      }
     }
   }
   return slots;
