@@ -1,5 +1,5 @@
 import type { ProgramDay, ProgramExercise, ProgramGroup } from "@/lib/programs/types";
-import { afterSet, cellForDraft, completedRound, draftForSet, nextExercise, repeatableSet } from "./mobileSets";
+import { afterSet, cellForDraft, completedRound, draftForSet, nextExercise, repeatableSet, roundRestSeconds } from "./mobileSets";
 import { hydrateFromLog, serialiseSets } from "./sessionState";
 
 const lift = (id: string): ProgramExercise => ({
@@ -20,6 +20,20 @@ it("keeps explicit units across a history pick, save, reload and autosave in a k
   const restored = hydrateFromLog({ exerciseId: "r", sets }, 2, "kg");
   expect(restored).toEqual(["142.5lbx6", "62.5kgx5"]);
   expect(serialiseSets(restored, "kg")).toEqual([set, { setNumber: 2, weight: 62.5, unit: "kg", reps: 5 }]);
+});
+
+it("accepts spaces around pasted numbers and keeps the stored form compact", () => {
+  expect(cellForDraft({ unit: "kg", weight: " 62,5 ", reps: " 8 " })).toBe("62.5kgx8");
+  expect(cellForDraft({ unit: "lb", weight: "6 2", reps: "8" })).toBeNull();
+});
+
+it("skips unavailable members and uses a group rest time even if only the first lift has one", () => {
+  expect(completedRound(group, { row: [""] }, "row", 0)).toBe(true);
+  const [row, press] = group.exercises;
+  const pair = { ...group, exercises: [{ ...row, rest: "75s" }, press] };
+  expect(roundRestSeconds(pair, press, {})).toBe(75);
+  expect(roundRestSeconds(pair, press, { row: 45 })).toBe(45);
+  expect(roundRestSeconds(pair, press, { row: 45, press: 0 })).toBe(0);
 });
 
 it("copies only measured performance without copying a PR flag or filling in missing reps", () => {

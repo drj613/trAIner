@@ -6,6 +6,7 @@ import { setDensity, setMono, useAppearance, THEMES, IRIS_MODES } from "@/compon
 import { exportBackup, restoreBackup, resetWorkspace } from "@/lib/backup/backup";
 import { backupRepo } from "@/lib/storage/backupRepo";
 import { loadWorkspaceStats, type WorkspaceStats } from "@/lib/workspace/stats";
+import { readPreference } from "@/lib/workspace/preferences";
 import { getPersistenceState, requestPersistence, type PersistenceState } from "@/lib/storage/persistence";
 import { PageHeader } from "./PageHeader";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
@@ -24,7 +25,7 @@ const STAT_KEYS: (keyof WorkspaceStats)[] = ["profile", "programs", "logs", "ali
 
 function readAttr(name: string, storageKey: string, fallback: string): string {
   if (typeof document === "undefined") return fallback;
-  return localStorage.getItem(storageKey) ?? document.documentElement.getAttribute(name) ?? fallback;
+  return readPreference(storageKey) ?? document.documentElement.getAttribute(name) ?? fallback;
 }
 
 function ActionRow({

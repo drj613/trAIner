@@ -19,12 +19,13 @@ export function draftForSet(set: WorkoutSetLog): SetDraft {
 }
 
 export function cellForDraft(draft: SetDraft, unit: WeightUnit = "lb"): string | null {
-  if (!validNumber(draft.reps, true)) return null;
-  if (draft.unit === "BW") return `BWx${draft.reps}`;
-  const weight = draft.weight.replace(",", ".");
+  const reps = draft.reps.trim();
+  if (!validNumber(reps, true)) return null;
+  if (draft.unit === "BW") return `BWx${reps}`;
+  const weight = draft.weight.trim().replace(",", ".");
   if (!validNumber(weight, false)) return null;
   const suffix = draft.unit === "kg" ? "kg" : unit === "kg" ? "lb" : "";
-  return `${weight}${suffix}x${draft.reps}`;
+  return `${weight}${suffix}x${reps}`;
 }
 
 export function repeatableSet(cell: string, unit?: WeightUnit) {
@@ -67,6 +68,15 @@ export function restSeconds(ex: ProgramExercise): number | undefined {
   return parseDuration(ex.rest ?? "") ?? parseDuration(ex.notes ?? "");
 }
 
+export function roundRestSeconds(group: ProgramGroup, current: ProgramExercise, durations: Record<string, number>) {
+  // The last member usually carries the round interval. An explicit zero
+  // means no rest, even when a different member lists a positive duration.
+  const interval = (ex: ProgramExercise) => durations[ex.id] ?? restSeconds(ex);
+  if (group.type === "single") return interval(current) ?? 90;
+  const last = group.exercises.at(-1) ?? current;
+  return interval(last) ?? interval(current) ?? group.exercises.map(interval).find(s => s != null) ?? 90;
+}
+
 export function groupFor(day: ProgramDay, exerciseId: string) {
   return day.sections.flatMap(section => section.groups)
     .find(group => group.exercises.some(ex => ex.id === exerciseId));
@@ -76,7 +86,7 @@ export function groupFor(day: ProgramDay, exerciseId: string) {
 // with fewer prescribed sets stop participating once their cells run out.
 export function completedRound(group: ProgramGroup, cells: CellMap, id: string, index: number) {
   return group.type === "single" || group.exercises.every(ex =>
-    ex.id === id || index >= cells[ex.id].length || Boolean(cells[ex.id][index]?.trim()));
+    ex.id === id || index >= (cells[ex.id]?.length ?? 0) || Boolean(cells[ex.id]?.[index]?.trim()));
 }
 
 export function nextExercise(day: ProgramDay, cells: CellMap, preferred?: string) {

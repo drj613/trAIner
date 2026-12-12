@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { readPreference, writePreference } from "@/lib/workspace/preferences";
 
 const THEME_KEY = "trainer-theme";
 const IRIS_MODE_KEY = "trainer-iris-mode";
@@ -50,11 +51,11 @@ function useMedia(query: string) {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, selectTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem(THEME_KEY);
+    const saved = readPreference(THEME_KEY);
     return THEMES.find(t => t === saved) ?? "linen";
   });
   const [irisMode, selectMode] = useState<IrisMode>(() => {
-    const saved = localStorage.getItem(IRIS_MODE_KEY);
+    const saved = readPreference(IRIS_MODE_KEY);
     return IRIS_MODES.find(m => m === saved) ?? "device";
   });
   const phone = useMedia("(max-width: 767px)");
@@ -73,8 +74,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useLayoutEffect(() => {
     const html = document.documentElement;
-    html.setAttribute("data-density", localStorage.getItem(DENSITY_KEY) ?? "default");
-    html.setAttribute("data-mono", localStorage.getItem(MONO_KEY) ?? "jetbrains");
+    html.setAttribute("data-density", readPreference(DENSITY_KEY) ?? "default");
+    html.setAttribute("data-mono", readPreference(MONO_KEY) ?? "jetbrains");
     html.setAttribute("data-units", "lb");
     html.setAttribute("data-compact-cells", "off");
     html.setAttribute("data-rails", "on");
@@ -83,12 +84,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   function setTheme(next: Theme) {
-    localStorage.setItem(THEME_KEY, next);
+    writePreference(THEME_KEY, next);
     selectTheme(next);
   }
 
   function setIrisMode(next: IrisMode) {
-    localStorage.setItem(IRIS_MODE_KEY, next);
+    writePreference(IRIS_MODE_KEY, next);
     selectMode(next);
   }
 
@@ -102,11 +103,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 export function setDensity(density: "comfy" | "default" | "dense") {
   if (typeof window === "undefined") return;
   document.documentElement.setAttribute("data-density", density);
-  localStorage.setItem(DENSITY_KEY, density);
+  writePreference(DENSITY_KEY, density);
 }
 
 export function setMono(mono: "jetbrains" | "system") {
   if (typeof window === "undefined") return;
   document.documentElement.setAttribute("data-mono", mono);
-  localStorage.setItem(MONO_KEY, mono);
+  writePreference(MONO_KEY, mono);
 }

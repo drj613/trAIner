@@ -2,9 +2,10 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Clock3, Ellipsis, Pause, Play, Undo2, X } from "lucide-react";
 import type { ProgramDay, ProgramExercise, WorkoutSetLog } from "@/lib/programs/types";
 import type { CellMap } from "@/lib/workout/cellMap";
+import { readPreference, writePreference } from "@/lib/workspace/preferences";
 import {
   afterSet, cellForDraft, completedRound, draftForSet, groupFor, nextExercise,
-  repeatableSet, restSeconds, suggestedSet, type SetDraft,
+  repeatableSet, roundRestSeconds, suggestedSet, type SetDraft,
 } from "@/lib/workout/mobileSets";
 import { useIsPhone } from "@/components/app/ThemeProvider";
 import { fmt, notifyRestDone, requestNotificationPermission } from "./RestTimer";
@@ -21,7 +22,7 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
   const [focused, focus] = useState<string>();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [repeat, setRepeat] = useState<Repeat | null>(null);
-  const [auto, setAuto] = useState(() => localStorage.getItem(AUTO_REST) === "on");
+  const [auto, setAuto] = useState(() => readPreference(AUTO_REST) === "on");
   const [durations, setDurations] = useState<Record<string, number>>({});
   const [rest, setRest] = useState<Rest | null>(null);
   const lastRepeat = useRef(-Infinity);
@@ -71,9 +72,7 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
     focus(afterSet(group, cells, id, index));
     let started = null;
     if (auto && completedRound(group, cells, id, index)) {
-      // Some programs put the interval only on the last member of a superset.
-      const owner = group.type === "single" ? exercise : group.exercises.at(-1) ?? exercise;
-      started = start(durations[owner.id] ?? restSeconds(owner) ?? durations[id] ?? restSeconds(exercise) ?? 90);
+      started = start(roundRestSeconds(group, exercise, durations));
     }
     if (repeating) setRepeat({ id, index, value, before: rest, started });
   }
@@ -130,7 +129,7 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
 
   function toggleAuto() {
     if (!auto) requestNotificationPermission();
-    localStorage.setItem(AUTO_REST, auto ? "off" : "on");
+    writePreference(AUTO_REST, auto ? "off" : "on");
     setAuto(!auto);
   }
 
@@ -185,7 +184,7 @@ export function WorkoutFeedback() {
       <PinnedRest rest={mobile.rest} setRest={mobile.setRest} />
       {mobile.repeat && (
         <>
-          {!mobile.rest && <span role="status">Repeated set {mobile.repeat.index + 1}</span>}
+          <span role="status" className={mobile.rest ? "sr-only" : undefined}>Repeated set {mobile.repeat.index + 1}</span>
           <button type="button" className="btn ghost" aria-label="Undo repeat" onClick={mobile.undo}>
             <Undo2 size={16} /> Undo
           </button>

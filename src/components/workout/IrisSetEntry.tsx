@@ -96,7 +96,7 @@ function Stepper({ label, step, value, onChange }: {
   onChange: (value: string) => void;
 }) {
   const id = useId();
-  const normalized = value.replace(",", ".");
+  const normalized = value.trim().replace(",", ".");
   const number = Number(normalized);
   const reps = step === 1;
   const invalid = value !== "" && !validNumber(normalized, reps);

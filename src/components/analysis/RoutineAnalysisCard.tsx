@@ -21,8 +21,9 @@ type Props = {
 };
 
 function Volume({ review, days, currentWeek }: { review: RoutineReview } & Pick<Props, "days" | "currentWeek">) {
-  const [selected, setSelected] = useState(currentWeek ?? review.weeks[0]?.number);
-  const contributions = days ? weeklyContributions(days, selected) : [];
+  const [selected, setSelected] = useState(currentWeek);
+  const week = review.weeks.find(w => w.number === selected) ?? review.weeks[0];
+  const contributions = days && week ? weeklyContributions(days, week.number) : [];
   const groupName = useId();
   return <>
     <p>Median weighted sets per week. Each primary muscle gets one set, secondary gets half and incidental gets a quarter. Full-body tags get half credit. Warmups and practice are excluded unless marked as working sets.</p>
@@ -44,17 +45,17 @@ function Volume({ review, days, currentWeek }: { review: RoutineReview } & Pick<
             </small>}
           </summary>
           <div className="ra-sources">
-            {days && <>
+            {days && week && <>
               <label className="ra-control">
                 Counted exercises
-                <select className="input" value={selected} onChange={e => setSelected(Number(e.target.value))}>
+                <select className="input" value={week.number} onChange={e => setSelected(Number(e.target.value))}>
                   {review.weeks.map(w => <option key={w.number} value={w.number}>Week {w.number}</option>)}
                 </select>
               </label>
               {lifts.map((lift, index) => <div className="ra-pair" key={index}>
                 <span>{lift.name}</span><b>{lift.credit.get(m.muscle)}</b>
               </div>)}
-              <div className="ra-pair"><strong>Week {selected} total</strong><b>{total}</b></div>
+              <div className="ra-pair"><strong>Week {week.number} total</strong><b>{total}</b></div>
             </>}
             <small>Weekly reference · minimum {m.mev}, productive range {m.mavLo}–{m.mavHi}, upper limit {m.mrv}</small>
           </div>

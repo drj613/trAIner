@@ -54,6 +54,7 @@ test("the mobile bar advances, pins one rest clock and switches to Finish", asyn
   await expect(timer).toContainText(/2:00|1:59/);
   await timer.getByRole("button", { name: "Resume rest" }).tap();
   await page.getByRole("button", { name: /Repeat .* × 5/ }).tap();
+  await expect(bar.getByRole("status").filter({ hasText: "Repeated set 2" })).toHaveCount(1);
   await expect(timer).toHaveCount(1);
   await expect(timer).toBeInViewport({ ratio: 1 });
   await timer.getByRole("button", { name: "Skip rest" }).tap();

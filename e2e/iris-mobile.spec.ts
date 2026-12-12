@@ -3,6 +3,22 @@ import { seedDemoIfNeeded } from "./helpers";
 
 test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 
+test("theme and auto-rest remain usable when the browser blocks local preferences", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() { throw new DOMException("Blocked", "SecurityError"); },
+    });
+  });
+  await page.goto("settings");
+  await page.getByRole("button", { name: "Iris", exact: true }).tap();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "iris");
+  await seedDemoIfNeeded(page);
+  await page.getByRole("button", { name: "Workout actions" }).tap();
+  const auto = page.getByRole("switch", { name: "Auto-start rest" });
+  await auto.tap();
+  await expect(auto).toBeChecked();
+});
+
 test("Iris follows the phone appearance or remembers an explicit choice", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("settings");

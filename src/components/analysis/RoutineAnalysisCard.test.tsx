@@ -100,9 +100,9 @@ describe("RoutineAnalysisCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the exercises behind a weekly muscle total", () => {
+  it.each([undefined, 999])("shows contributions from an available week when the requested week is %s", currentWeek => {
     const analysis = toDisplayAnalysis(analyzeProgram(balancedProgram), 0);
-    render(<RoutineAnalysisCard analysis={analysis} days={balancedProgram.days} goal="general" onGoalChange={jest.fn()} onOpenPrompt={jest.fn()} />);
+    render(<RoutineAnalysisCard analysis={analysis} days={balancedProgram.days} currentWeek={currentWeek} goal="general" onGoalChange={jest.fn()} onOpenPrompt={jest.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "View analysis" }));
     fireEvent.click(screen.getByText("Muscle volume"));
     expect(screen.getByText(/warmups and practice/i)).toBeVisible();
