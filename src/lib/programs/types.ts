@@ -231,6 +231,8 @@ export type ImportWarning = {
   replacementValue?: unknown;
   targetId?: ID;
   affectedWeeks?: number[];
+  // An unresolved Markdown lift can inherit the chosen setup's targets.
+  catalogMuscles?: { primaryExcept: number[]; secondaryExcept: number[] };
   suggestions?: ExerciseSuggestion[];
   sectionType?: string;
   resolutionKind?: "underspecified" | "unmatched";

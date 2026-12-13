@@ -29,7 +29,7 @@ Rest: 60s
 
 ## Changes across weeks
 
-Put a change immediately below the affected exercise, even if the same exercise occurs elsewhere. Unchanged fields carry forward. For a swap, supply the new exercise’s load and muscle targets.
+Put a change immediately below the affected exercise, even if the same exercise occurs elsewhere. Unchanged fields carry forward, including muscle targets. For example, `| modifiers: pause` keeps the original targets and `| secondary: -` clears only the secondary muscles. For a swap, supply the new exercise’s load and muscle targets.
 
 ```markdown
 - Barbell Curl | 3x8 | 20 kg | primary: biceps
@@ -45,7 +45,7 @@ Alternatively, append a week heading and list changes by full exercise name. If 
 - Barbell Bench Press | 2x6 | 145 lb
 ```
 
-When the entire day changes, replace it in full. Leave out other changes for that day and week. Other days still repeat.
+When the entire day changes, replace it in full. Give every replacement at least one exercise before starting another day. Leave out other changes for that day and week. Other days still repeat.
 
 ```markdown
 ## Week 4 — Deload

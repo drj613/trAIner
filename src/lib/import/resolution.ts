@@ -3,8 +3,6 @@ import type {
   ExerciseSuggestion,
   ProgramDocument,
   ProgramDay,
-  ProgramSection,
-  ProgramGroup,
   ProgramExercise,
   ProgramOverride,
 } from "@/lib/programs/types";
@@ -477,37 +475,44 @@ export function applyResolutionsWithStats(
     patchedByPath.set(path, (patchedByPath.get(path) ?? 0) + 1);
   };
 
-  // path -> rawName, built from the pre-filter warning set (warnings are only
+  // path -> exercise warning, built from the pre-filter warning set (warnings are only
   // filtered at the very end, so this map is complete during patching). This
   // is what lets patching NAME-GUARD each slot: a resolution only lands on the
   // clone whose `name` matches the warning's rawName, preventing base<->variant
   // cross-patching when a variant swap occupies the same slot as its base.
-  const warningRawNames = new Map<string, string>();
+  const exerciseWarnings = new Map<string, ImportWarning>();
   for (const w of program.import?.warnings ?? []) {
-    if (w.rawName !== undefined) warningRawNames.set(w.path, w.rawName);
+    if (w.rawName !== undefined) exerciseWarnings.set(w.path, w);
   }
-  const allKnownPaths = new Set<string>([...resMap.keys(), ...warningRawNames.keys()]);
+  const allKnownPaths = new Set<string>([...resMap.keys(), ...exerciseWarnings.keys()]);
 
-  function patchExercise(ex: ProgramExercise, basePath: string): ProgramExercise {
+  function patchExercise(ex: ProgramExercise, basePath: string, week: number | "template"): ProgramExercise {
     if (ex.canonicalExerciseId) return ex;
+    // Template rows receive only confirmed base choices. A positional binding
+    // to a first-week substitution says nothing about the repeating exercise.
+    if (week === "template" && !resolvedPaths.has(basePath)) return ex;
     // Candidate paths for this slot: the base path plus any `.variants.{v}`
     // path known to resolutions or warnings for this slot.
     const candidatePaths = [basePath];
     for (const key of allKnownPaths) {
-      if (key.startsWith(`${basePath}.variants.`)) candidatePaths.push(key);
+      if (week !== "template" && key.startsWith(`${basePath}.variants.`)) candidatePaths.push(key);
     }
     // Name guard: only the candidate whose warning rawName equals ex.name may
     // patch this exercise — blocks base<->variant cross-patching in BOTH
     // directions.
     for (const p of candidatePaths) {
-      const rawName = warningRawNames.get(p);
-      if (rawName !== undefined && rawName === ex.name) {
+      const warning = exerciseWarnings.get(p);
+      if (warning?.rawName === ex.name) {
         const id = resMap.get(p);
         if (id && id !== CUSTOM_ID) {
-          recordPatch(p);
+          if (week !== "template") recordPatch(p);
           const resolved = { ...ex, name: resolvedCodeLabel(ex.name, id), canonicalExerciseId: id };
-          if (program.import?.rawMarkdown && Object.values(ex.tags).every(values => !values.length)) {
-            resolved.tags = { ...ex.tags, ...lookupCatalogExercise(resolved)?.muscles };
+          const defaults = warning.catalogMuscles;
+          const muscles = defaults && lookupCatalogExercise(resolved)?.muscles;
+          if (muscles) {
+            resolved.tags = { ...ex.tags };
+            if (week === "template" || !defaults.primaryExcept.includes(week)) resolved.tags.primary = muscles.primary;
+            if (week === "template" || !defaults.secondaryExcept.includes(week)) resolved.tags.secondary = muscles.secondary;
           }
           return resolved;
         }
@@ -519,10 +524,10 @@ export function applyResolutionsWithStats(
     // the pre-variant behavior — patch by base path alone. In the real import
     // flow every unmatched exercise HAS a warning, so this only preserves
     // legacy/no-warning callers.
-    if (warningRawNames.get(basePath) === undefined) {
+    if (!exerciseWarnings.has(basePath)) {
       const id = resMap.get(basePath);
       if (id && id !== CUSTOM_ID) {
-        recordPatch(basePath);
+        if (week !== "template") recordPatch(basePath);
         return { ...ex, canonicalExerciseId: id };
       }
     }
@@ -533,51 +538,33 @@ export function applyResolutionsWithStats(
   // resolution path. Callers bind this to either baseExercisePath or
   // overrideExercisePath so base and override traversal share the exact
   // same patch logic below.
-  function patchGroup(
-    g: ProgramGroup,
-    buildPath: (sectionIndex: number, groupIndex: number, exerciseIndex: number) => string,
-    sectionIndex: number,
-    groupIndex: number,
-  ): ProgramGroup {
-    return {
-      ...g,
-      exercises: g.exercises.map((ex, i) =>
-        patchExercise(ex, buildPath(sectionIndex, groupIndex, i)),
-      ),
-    };
-  }
-
-  function patchSection(
-    s: ProgramSection,
-    buildPath: (sectionIndex: number, groupIndex: number, exerciseIndex: number) => string,
-    sectionIndex: number,
-  ): ProgramSection {
-    return {
-      ...s,
-      groups: s.groups.map((g, i) => patchGroup(g, buildPath, sectionIndex, i)),
-    };
-  }
-
   function patchDay(
-    d: ProgramDay,
+    day: ProgramDay,
     buildPath: (sectionIndex: number, groupIndex: number, exerciseIndex: number) => string,
+    week: number | "template" = day.weekNumber ?? 1,
   ): ProgramDay {
     return {
-      ...d,
-      sections: d.sections.map((s, i) => patchSection(s, buildPath, i)),
+      ...day,
+      sections: day.sections.map((section, si) => ({
+        ...section,
+        groups: section.groups.map((group, gi) => ({
+          ...group,
+          exercises: group.exercises.map((ex, ei) => patchExercise(ex, buildPath(si, gi, ei), week)),
+        })),
+      })),
     };
   }
 
   const ambiguousDayGroups = findAmbiguousDayGroups(program.days);
-  const days = program.days.map((d) => {
-    // Duplicate base day numbers make this day's exercise paths ambiguous
-    // (two different exercises could collide on the same path). Skip
-    // resolution entirely rather than risk patching the wrong exercise.
-    if (ambiguousDayGroups.has(dayGroupKey(d))) return d;
-    return patchDay(d, (sectionIndex, groupIndex, exerciseIndex) =>
-      baseExercisePath(d.dayNumber, d.templateWeek, sectionIndex, groupIndex, exerciseIndex),
-    );
-  });
+  function patchBaseDay(day: ProgramDay, week: number | "template"): ProgramDay {
+    if (ambiguousDayGroups.has(dayGroupKey(day))) return day;
+    return patchDay(day, (si, gi, ei) => baseExercisePath(day.dayNumber, day.templateWeek, si, gi, ei), week);
+  }
+  const days = program.days.map(day => patchBaseDay(day, day.weekNumber ?? 1));
+  const editing = program.editing && resolvedPaths.size ? {
+    ...program.editing,
+    templateDays: program.editing.templateDays.map(day => patchBaseDay(day, "template")),
+  } : program.editing;
 
   function patchOverride(override: ProgramOverride, overrideIndex: number): ProgramOverride {
     const replacementDays = getOverrideReplacementDays(override);
@@ -603,7 +590,7 @@ export function applyResolutionsWithStats(
     : {};
 
   return {
-    program: { ...program, days, overrides, ...importSection },
+    program: { ...program, days, overrides, ...(editing && { editing }), ...importSection },
     patchedByPath,
   };
 }

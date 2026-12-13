@@ -676,6 +676,44 @@ function normalizeGroup(
   };
 }
 
+type Tags = ProgramExercise["tags"];
+
+// A weekly change inherits omitted fields, including deliberately emptied tiers.
+// JSON and new exercises with explicit muscle targets supply a complete tag set.
+function readTags(raw: unknown, defaults: Tags = emptyTags()): Tags {
+  if (!isRecord(raw)) return defaults;
+  return {
+    primary: Object.hasOwn(raw, "primary") ? stringArray(raw.primary) : defaults.primary,
+    secondary: Object.hasOwn(raw, "secondary") ? stringArray(raw.secondary) : defaults.secondary,
+    incidental: Object.hasOwn(raw, "incidental") ? stringArray(raw.incidental) : defaults.incidental,
+    modifiers: Object.hasOwn(raw, "modifiers") ? stringArray(raw.modifiers) : defaults.modifiers,
+  };
+}
+
+function usesCatalogMuscles(source: ImportPayload, inputs: MatchInputs): boolean {
+  const { tags } = source;
+  return !!inputs.markdownSource && (!isRecord(tags) ||
+    !["primary", "secondary", "incidental"].some(key => Object.hasOwn(tags, key)));
+}
+
+// Until the athlete selects a version we have no catalogue muscles to inherit.
+// Keep the weeks that explicitly override each tier, including a "-" clear.
+function pendingMuscles(source: ImportPayload, inputs: MatchInputs): Pick<ImportWarning, "catalogMuscles"> {
+  if (!usesCatalogMuscles(source, inputs)) return {};
+  const changes = arrayOfRecords(source.variants).filter(v => !v.name);
+  const exceptions = (tier: string) => changes.flatMap(v =>
+    isRecord(v.tags) && Object.hasOwn(v.tags, tier) ? normalizeVariantWeeks(v.weeks) : []);
+  return { catalogMuscles: { primaryExcept: exceptions("primary"), secondaryExcept: exceptions("secondary") } };
+}
+
+function exerciseTags(source: ImportPayload, inputs: MatchInputs, match: MatchResult): Tags {
+  const defaults = emptyTags();
+  if (match.kind === "matched" && usesCatalogMuscles(source, inputs)) {
+    Object.assign(defaults, match.item.muscles);
+  }
+  return readTags(source.tags, defaults);
+}
+
 function normalizeExercise(exercise: ImportPayload, path: string, warnings: ImportWarning[], matchInputs: MatchInputs, sectionType: string, allowVariants: boolean = true): ProgramExercise {
   const exerciseId = newId("exercise");
   const rawName = exercise.name;
@@ -691,20 +729,14 @@ function normalizeExercise(exercise: ImportPayload, path: string, warnings: Impo
     });
   }
   const match = runMatch(name, matchInputs, exercise);
-  const tags = isRecord(exercise.tags)
-    ? {
-        primary: stringArray(exercise.tags.primary),
-        secondary: stringArray(exercise.tags.secondary),
-        incidental: stringArray(exercise.tags.incidental),
-        modifiers: stringArray(exercise.tags.modifiers)
-      }
-    : matchInputs.markdownSource && match.kind === "matched" ? { ...emptyTags(), ...match.item.muscles } : emptyTags();
+  const tags = exerciseTags(exercise, matchInputs, match);
 
   if (match.kind !== "matched") {
     warnings.push({
       path,
       targetId: exerciseId,
       ...resolutionWarningFields(name, match),
+      ...pendingMuscles(exercise, matchInputs),
       sectionType,
     });
   }
@@ -730,7 +762,7 @@ function normalizeExercise(exercise: ImportPayload, path: string, warnings: Impo
   };
 
   if (allowVariants) {
-    const variants = parseVariants(exercise.variants, path, warnings, matchInputs, sectionType, exerciseId);
+    const variants = parseVariants(exercise.variants, path, warnings, matchInputs, sectionType, result);
     if (variants.length > 0) result.__variants = variants;
   } else if (Array.isArray(exercise.variants) && exercise.variants.length > 0) {
     // Variants inside an override replacement day are out of scope: they are
@@ -758,8 +790,9 @@ function parseVariants(
   warnings: ImportWarning[],
   matchInputs: MatchInputs,
   sectionType: string,
-  targetId: ID,
+  base: ProgramExercise,
 ): NormalizedVariant[] {
+  const targetId = base.id;
   if (!Array.isArray(raw)) return [];
   const out: NormalizedVariant[] = [];
   raw.forEach((entry, variantIndex) => {
@@ -788,25 +821,20 @@ function parseVariants(
     if (Object.hasOwn(entry, "unit")) fields.unit = normalizeUnit(entry.unit, `${basePath}.variants.${variantIndex}`, targetId, warnings);
     const ctv = optionalBoolean(entry.countsTowardVolume) ?? optionalBoolean(entry.counts_toward_volume);
     if (ctv !== undefined) fields.countsTowardVolume = ctv;
-    if (isRecord(entry.tags)) {
-      fields.tags = {
-        primary: stringArray(entry.tags.primary),
-        secondary: stringArray(entry.tags.secondary),
-        incidental: stringArray(entry.tags.incidental),
-        modifiers: stringArray(entry.tags.modifiers),
-      };
-    }
     let canonicalExerciseId: ID | undefined;
     if (fields.name === undefined && (entry.oec !== undefined || entry.canonicalExerciseId != null)) {
       // Never attach a different setup to an inherited name by accident.
       fields.name = "Unnamed Exercise";
     }
     const hasName = fields.name !== undefined;
+    if (isRecord(entry.tags) && (!hasName || !matchInputs.markdownSource)) {
+      fields.tags = readTags(entry.tags, matchInputs.markdownSource ? base.tags : undefined);
+    }
     if (fields.name !== undefined) {
       const match = runMatch(fields.name, matchInputs, entry);
       if (matchInputs.markdownSource) {
         // A swap cannot silently inherit the prior setup's load or muscles.
-        fields.tags ??= { ...emptyTags(), ...(match.kind === "matched" ? match.item.muscles : {}) };
+        fields.tags = exerciseTags(entry, matchInputs, match);
         fields.load = load;
         if (!Object.hasOwn(entry, "unit")) fields.unit = undefined;
       }
@@ -818,6 +846,7 @@ function parseVariants(
           path: `${basePath}.variants.${variantIndex}`,
           targetId,
           ...resolutionWarningFields(fields.name, match),
+          ...pendingMuscles(entry, matchInputs),
           sectionType,
         });
       }

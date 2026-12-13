@@ -13,6 +13,7 @@ import { moveItem } from "@/lib/ui/reorder";
 
 type Props = {
   program: ProgramDocument;
+  resolvedDays?: ProgramDay[];
   warnings: ImportWarning[];
   corrections: ImportWarning[];
   onChange: (program: ProgramDocument) => void;
@@ -27,13 +28,15 @@ function SetupLabel({ exercise }: { exercise: ProgramExercise }) {
   </div>;
 }
 
-export function ImportReviewEditor({ program, warnings, corrections, onChange }: Props) {
+export function ImportReviewEditor({ program, resolvedDays, warnings, corrections, onChange }: Props) {
   const days = useMemo(() => getRenderableDays(program), [program]);
   const [selectedDayId, setSelectedDayId] = useState(days[0]?.id ?? "");
   const [editorOpen, setEditorOpen] = useState(false);
   const [previewWeek, setPreviewWeek] = useState(days[0]?.weekNumber ?? 1);
   const weeks = [...new Set(days.map((day) => day.weekNumber ?? 1))].sort((a, b) => a - b);
-  const previewDays = days.filter((day) => (day.weekNumber ?? 1) === previewWeek);
+  // Preview the names and setups that will be saved. Editing still targets the
+  // draft so a pending resolution can be changed without rewriting the source.
+  const previewDays = (resolvedDays ?? days).filter((day) => (day.weekNumber ?? 1) === previewWeek);
 
   const [scope, setScope] = useState<EditScope>("routine-day");
   const [operationError, setOperationError] = useState<string | null>(null);

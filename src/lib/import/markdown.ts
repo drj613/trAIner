@@ -31,8 +31,12 @@ const groupTypes = new Map<string, Group["type"]>([
 
 export function looksLikeMarkdown(input: string) {
   const start = input.trimStart();
-  if (/^[\[{]/.test(start) || /^```(?:json\b|\s*[\[{])/im.test(start)) return false;
-  return /^(?:```(?:md|markdown)\s*$|#{1,4}\s)/im.test(start);
+  if (/^[\[{]/.test(start)) return false;
+  if (/^```(?:md|markdown)\s*$/im.test(start)) return true;
+  // A chat may introduce a JSON payload with a Markdown heading or a
+  // comment. Keep those responses on the existing loose JSON path.
+  if (/^(?:```(?:json\b|\s*[\[{])|[ \t]*[\[{])/im.test(start)) return false;
+  return /^#{1,4}\s/m.test(start);
 }
 
 function positive(value: string, line: number, field: string, limit = Number.MAX_SAFE_INTEGER) {
@@ -80,8 +84,8 @@ function prescription(parts: string[], line: number, variant = false): Fields {
       case "sets": result.sets = positive(value, line, "set", 500); break;
       case "reps": case "notes": case "tempo": case "rest": result[key] = value; break;
       case "load": {
-        const weight = /^([-+]?\d+(?:[.,]\d+)?)\s*(kg|lb)s?$/i.exec(value);
-        if (weight) unit(weight[2]);
+        const weight = /^([-+]?\d+(?:[.,]\d+)?)(?:\s*(kg|lb)s?)?$/i.exec(value);
+        if (weight?.[2]) unit(weight[2]);
         result.load = weight ? weight[1].replace(",", ".") : value;
         break;
       }
@@ -179,11 +183,12 @@ export function parseMarkdownRoutine(source: string) {
       const level = head[1].length;
       const name = head[2].trim();
       const kind = groupTypes.get(label(name).replace("-", " "));
-      const nestedGroup = level >= 3 && !group && !!day && (!section || !!kind);
-      const nestedDay = level === 3 && !!week && !day && !scope && /^(?:replace )?day /i.test(name);
-      requireContent(nestedGroup || nestedDay);
       const newDay = dayTitle.exec(name);
       const newWeek = weekTitle.exec(name);
+      const weekDay = level === 3 && week !== undefined && /^(?:replace\s+)?day\s+/i.test(name);
+      // A second day is a sibling, never content for a pending replacement.
+      const nestedGroup = !weekDay && level >= 3 && !group && !!day && (!section || !!kind);
+      requireContent(nestedGroup || (weekDay && !scope));
       last = undefined;
       group = undefined;
       if (level === 2) {
@@ -207,9 +212,13 @@ export function parseMarkdownRoutine(source: string) {
         expectContent("Add an exercise to this day.");
         continue;
       }
-      const replace = /^replace\s+day\s+(\d+)\s*[-–—:]\s*(.+)$/i.exec(name);
-      const scoped = /^day\s+(\d+)$/i.exec(name);
-      if (level === 3 && week && (replace || scoped)) {
+      if (week && weekDay) {
+        const replace = /^replace\s+day\s+(\d+)\s*[-–—:]\s*(.+)$/i.exec(name);
+        const scoped = /^day\s+(\d+)$/i.exec(name);
+        if (!replace && !scoped) {
+          const number = newDay?.[1] ?? "1";
+          throw new MarkdownError(line, `Use ### Day ${number} for edits or ### Replace day ${number} — Title for a full replacement.`);
+        }
         const number = Number((replace ?? scoped)![1]);
         if (!days.some(d => d.day === number)) throw new MarkdownError(line, "This day isn’t in the repeating week.");
         day = undefined;

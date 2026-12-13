@@ -267,6 +267,29 @@ describe("ImportClient file input", () => {
     expect(exercise).toMatchObject({ canonicalExerciseId: "barbell-high-bar-squat", sets: 5 });
   });
 
+  it("keeps the selected setup on the template when the first week is a swap", async () => {
+    const user = userEvent.setup();
+    const source = "# Arms — 3 weeks\n## Day 1 — Upper\n- SFA1.EQBB | 3x10 | modifiers: slow" +
+      "\n  - Week 1 | swap: Barbell Bench Press | 3x8 | 185 lb | primary: chest";
+    render(<ImportClient />, { wrapper: MemoryRouter });
+    chooseFile(selectedFile(source, "arms.md"));
+    await screen.findByText("Loaded arms.md");
+    await user.click(screen.getByRole("button", { name: /validate/i }));
+    await user.selectOptions(await screen.findByLabelText("Choose version for SFA1.EQBB"), "barbell-curl");
+    await user.click(screen.getByRole("button", { name: /review import/i }));
+    const save = await screen.findByRole("button", { name: /save program/i });
+    const missing = screen.queryByText(/needs? a primary muscle/i);
+    await user.click(save);
+    await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));
+    const saved = mockSaveProgram.mock.calls[0][0] as ProgramDocument;
+    const base = saved.editing!.templateDays[0].sections[0].groups[0].exercises[0];
+    const weeks = getRenderableDays(saved).map(day => day.sections[0].groups[0].exercises[0]);
+    expect(weeks[0]).toMatchObject({ canonicalExerciseId: "barbell-bench-press", tags: { primary: ["chest"] } });
+    expect(base).toMatchObject({ canonicalExerciseId: "barbell-curl", tags: { primary: ["biceps"], modifiers: ["slow"] } });
+    expect(weeks[1]).toEqual(base);
+    expect(missing).toBeNull();
+  });
+
   it("reuses the saved program ID when the same file contents are retried", async () => {
     const user = userEvent.setup();
     render(<ImportClient />, { wrapper: MemoryRouter });

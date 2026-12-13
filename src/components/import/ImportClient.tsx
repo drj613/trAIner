@@ -387,7 +387,7 @@ export function ImportClient() {
 
       const applied =
         catalogResolutions.length > 0
-          ? syncResolvedEditingMetadata(applyResolutions(draft?.program ?? review.program, catalogResolutions))
+          ? applyResolutions(draft?.program ?? review.program, catalogResolutions)
           : draft?.program ?? review.program;
       // Same paste, already saved once (the conflict path stays on this step,
       // so the user can walk back and validate again): update that document
@@ -583,9 +583,12 @@ export function ImportClient() {
       if (choice === CUSTOM_ID) return { ...warning, message: `${warning.rawName} will keep its name without a catalog link.` };
       const path = resolutionPathForTarget(program, warning.targetId, warning.path);
       const name = exerciseName(choice);
-      return name && storedExerciseCount(program, [path]) > 0
-        ? { ...warning, message: `${warning.rawName} will link to ${name}; its name is kept.` }
-        : warning;
+      if (!name || !storedExerciseCount(program, [path])) return warning;
+      const label = resolvedCodeLabel(warning.rawName, choice);
+      const message = label === warning.rawName
+        ? `${warning.rawName} will link to ${name} and keep its name.`
+        : `${warning.rawName} will appear as ${label}.`;
+      return { ...warning, message };
     }) ?? [];
 
     const weekCount = new Set(days.map((day) => day.weekNumber ?? 1)).size;
@@ -624,6 +627,7 @@ export function ImportClient() {
         {draft && (
           <ImportReviewEditor
             program={draft.program}
+            resolvedDays={days}
             warnings={confirmWarnings}
             corrections={draft.correctionHistory}
             onChange={handleDraftChange}
@@ -711,29 +715,6 @@ function resolutionPathForTarget(program: ImportReview["program"], targetId: str
     }
   }
   return originalPath;
-}
-
-function syncResolvedEditingMetadata(program: ImportReview["program"]): ImportReview["program"] {
-  if (!program.editing) return program;
-  const resolved = structuredClone(program);
-  const templateExercises = resolved.editing!.templateDays.flatMap((day) => day.sections.flatMap((section) => section.groups.flatMap((group) => group.exercises)));
-  const effectiveDays = getRenderableDays(resolved);
-  const exercisesByOccurrence = new Map(effectiveDays.map((day) => [day.id, day.sections.flatMap((section) => section.groups.flatMap((group) => group.exercises))]));
-  for (const binding of resolved.editing!.elementBindings) {
-    if (binding.kind !== "exercise") continue;
-    const occurrenceDay = effectiveDays.find((day) => day.id === binding.occurrenceDayId);
-    if (occurrenceDay?.weekNumber !== undefined && occurrenceDay.weekNumber !== 1) continue;
-    const occurrenceExercise = exercisesByOccurrence.get(binding.occurrenceDayId)?.find((exercise) => exercise.id === binding.occurrenceElementId);
-    const templateExercise = templateExercises.find((exercise) => exercise.id === binding.templateElementId);
-    if (occurrenceExercise?.canonicalExerciseId && templateExercise) {
-      templateExercise.canonicalExerciseId = occurrenceExercise.canonicalExerciseId;
-      if (resolved.import?.rawMarkdown && Object.values(templateExercise.tags).every(values => !values.length)) {
-        templateExercise.tags = structuredClone(occurrenceExercise.tags);
-      }
-      templateExercise.name = resolvedCodeLabel(templateExercise.name, occurrenceExercise.canonicalExerciseId);
-    }
-  }
-  return resolved;
 }
 
 function findEditedExerciseIdentities(previous: ImportReview["program"], next: ImportReview["program"], warnings: ImportReview["warnings"]): { warning: ImportReview["warnings"][number]; name: string; custom: boolean }[] {

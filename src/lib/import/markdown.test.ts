@@ -1,3 +1,4 @@
+import { suggestedSet } from "@/lib/workout/mobileSets";
 import { countWeeklyVolume } from "@/lib/analysis/volume";
 import { resolveCountsTowardVolume } from "@/lib/analysis/volumeRole";
 import { getRenderableDays } from "@/lib/programs/overrides";
@@ -33,6 +34,84 @@ describe("the Markdown routine in Prompt Studio", () => {
     expect(countWeeklyVolume(program.days, 4).get("triceps")).toBe(1);
     expect(program.progression?.[0]).toMatchObject({ applies: "Main lifts" });
   });
+
+  const deload = template + "\n## Day 2 — Pull\n- BB Curl | 3x10\n## Week 4 — Deload";
+  it.each(["### Day 2", "### Replace day 2 — Easy pull"])(
+    "rejects an empty replacement before %s on the empty day's own line",
+    nextDay => {
+      const source = deload + "\n### Replace day 1 — Empty\n" + nextDay + "\n- BB Curl | 1x10";
+      expect(() => parseRoutine(source)).toThrow(/Line 7 .*Add exercises/);
+    },
+  );
+
+  it("allows sections within a replacement followed by edits on another day", () => {
+    const source = deload + "\n### Replace day 1 — Easy\n### Strength\n- Face Pull | 2x10\n### Day 2\n- BB Curl | 1x8";
+    const days = getRenderableDays(parseRoutine(source).program).slice(-2);
+    expect(days.map(d => d.title)).toEqual(["Easy", "Pull"]);
+    expect(days.map(d => d.sections[0].groups[0].exercises[0].sets)).toEqual([2, 1]);
+  });
+
+  it("explains how to scope a weekly edit when a day title was repeated", () => {
+    expect(() => parseRoutine(deload + "\n### Day 2 — Pull\n- BB Curl | 1x8")).toThrow(/Line 7 .*### Day 2/);
+  });
+
+  it("keeps omitted muscle tiers on a weekly edit and permits an explicit clear", () => {
+    const source = template + " | secondary: triceps | incidental: abs | modifiers: slow" +
+      "\n- Week 2 | modifiers: pause\n- Week 3 | secondary: -\n- Week 4 | 2x6 | incidental: biceps";
+    const { days } = parseRoutine(source).program;
+    const tags = days.map(day => day.sections[0].groups[0].exercises[0].tags);
+    expect(tags[1]).toEqual({ ...tags[0], modifiers: ["pause"] });
+    expect(tags[2]).toEqual({ ...tags[0], secondary: [] });
+    expect(tags[3]).toEqual({ ...tags[0], incidental: ["biceps"] });
+    expect(countWeeklyVolume(days, 4).get("chest")).toBe(2);
+  });
+
+  it("uses catalogue muscles alongside modifiers for repeated and substituted lifts", () => {
+    const { days } = parseRoutine(header + "- BB Curl | 3x8 | modifiers: slow\n- Week 4 | swap: Barbell Bench Press | modifiers: pause").program;
+    expect(days[0].sections[0].groups[0].exercises[0].tags).toMatchObject({ primary: ["biceps"], modifiers: ["slow"] });
+    expect(days[3].sections[0].groups[0].exercises[0].tags).toMatchObject({ primary: ["chest"], modifiers: ["pause"] });
+  });
+
+  it("applies the selected catalogue setup before merging sparse weekly muscle changes", () => {
+    const source = header + "- SFA1.EQBB | 3x8 | modifiers: slow\n- Week 2 | secondary: forearms\n- Week 3 | primary: -";
+    const { program, warnings } = parseRoutine(source);
+    const { days } = applyResolutions(program, [{ path: warnings[0].path, canonicalId: "barbell-curl" }]);
+    const tags = days.map(day => day.sections[0].groups[0].exercises[0].tags);
+    expect(tags[0]).toMatchObject({ primary: ["biceps"], modifiers: ["slow"] });
+    expect(tags[1]).toMatchObject({ primary: ["biceps"], secondary: ["forearms"], modifiers: ["slow"] });
+    expect(tags[2]).toMatchObject({ primary: [], modifiers: ["slow"] });
+  });
+
+  it("retains JSON tag replacement semantics", () => {
+    const json = JSON.stringify(parseMarkdownRoutine(template + "\n- Week 2 | secondary: triceps"));
+    const { days } = parseRoutine(json).program;
+    expect(days[1].sections[0].groups[0].exercises[0].tags).toEqual({
+      primary: [], secondary: ["triceps"], incidental: [], modifiers: [],
+    });
+  });
+
+  it.each(["## Here is your plan\n\n", "# Block\n```\n// Routine follows\n"])(
+    "keeps the loose JSON importer for heading-prefixed plans %#",
+    prefix => {
+      const json = JSON.stringify(parseMarkdownRoutine(template));
+      const { program } = parseRoutine(prefix + json + (prefix.includes("```") ? "\n```" : ""));
+      expect(program.import?.rawMarkdown).toBeUndefined();
+      expect(program.days).toHaveLength(4);
+    },
+  );
+
+  it("keeps Markdown in an unlabeled fence even with braces in notes", () => {
+    const source = "```\n" + template + ' | notes: use {control}\n```';
+    expect(parseRoutine(source).program.import?.rawMarkdown).toBe(source);
+  });
+
+  it.each(["load: 62,5 | unit: kg", "unit: kg | load: 62,5", "62,5 kg"])(
+    "prefills a mobile set from %s", load => {
+      const { program } = parseRoutine(header + "- Barbell Bench Press | 3x8 | " + load);
+      const exercise = program.days[0].sections[0].groups[0].exercises[0];
+      expect(suggestedSet(exercise, "")).toEqual({ weight: "62.5", unit: "kg", reps: "8" });
+    },
+  );
 
   it("applies weekly edits by exact name and day, leaving other days intact", () => {
     const source = template + "\n## Day 2 — Repeat\n" + bench +
