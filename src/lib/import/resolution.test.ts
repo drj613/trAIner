@@ -733,11 +733,11 @@ describe("variant-aware resolution (Stage 5)", () => {
 
   it("a base resolution does not patch the variant-week exercise in the same slot", () => {
     const { program, warnings } = buildVariantProgram({
-      baseName: "Barbell Row", // unmatched → base has a warning
+      baseName: "Totally Fake Base Movement", // unmatched → base has a warning
       variant: { weeks: [2], name: "Totally Fake Movement XYZ" },
       weeks: 2,
     });
-    const baseWarning = warnings.find((w) => w.rawName === "Barbell Row")!;
+    const baseWarning = warnings.find((w) => w.rawName === "Totally Fake Base Movement")!;
     const variantWarning = warnings.find((w) => w.rawName === "Totally Fake Movement XYZ")!;
 
     // Only the base resolution
@@ -771,7 +771,7 @@ describe("variant-aware resolution (Stage 5)", () => {
                 {
                   type: "single",
                   exercises: [
-                    { name: "Barbell Row", variants: [{ weeks: [2], name: "Totally Fake Movement XYZ" }] },
+                    { name: "Totally Fake Base Movement", variants: [{ weeks: [2], name: "Totally Fake Movement XYZ" }] },
                   ],
                 },
               ],
@@ -785,7 +785,7 @@ describe("variant-aware resolution (Stage 5)", () => {
             {
               name: "Main",
               type: "strength",
-              groups: [{ type: "single", exercises: [{ name: "Barbell Row" }] }],
+              groups: [{ type: "single", exercises: [{ name: "Totally Fake Base Movement" }] }],
             },
           ],
         },

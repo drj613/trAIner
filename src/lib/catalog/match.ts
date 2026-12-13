@@ -1,6 +1,7 @@
 import { exerciseCatalog, type ExerciseCatalogItem } from "./exercises";
 import { oecCodeInput, oecForCode, oecForItem, oecForName, readOecReference, type OecEntry } from "./oec";
 import { normalizeExerciseName, similarity } from "./normalize";
+import { semanticMatchExercise } from "./semanticMatch";
 import {
   prepareImportName,
   resolveExerciseIdentity,
@@ -186,6 +187,21 @@ export function matchExercise(
               ? "normalized"
               : "alias";
       return { kind: "matched", item, via };
+    }
+  }
+
+  if (!prepared.hasAlternative && identity.specificity === "unmatched") {
+    const semantic = semanticMatchExercise(prepared.normalizedName, matchContext.catalogById, context.disambiguations);
+    if (semantic) {
+      const overridden = context.normalizationOverrides.some(
+        (override) => override.targetKind === "exercise-id" && override.targetValue === semantic.item.id,
+      );
+      return {
+        kind: "matched",
+        item: semantic.item,
+        via: "normalized",
+        ...(semantic.oec && !overridden ? { oec: semantic.oec } : {}),
+      };
     }
   }
 
