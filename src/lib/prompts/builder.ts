@@ -6,8 +6,8 @@ export const MARKDOWN_EXAMPLE = `# Upper body — 4 weeks
 ### Warm-up
 - Band Pull Apart | 2x12
 ### Strength
-- Barbell Bench Press | 4x6 | 185 lb | 3 min | primary: chest | secondary: triceps, front delts
-  - Week 4 | 2x6 | 145 lb
+- Barbell Bench Press | 4x6 | RPE 8 | 3 min | primary: chest | secondary: triceps, front delts
+  - Week 4 | 2x6 | RPE 6
 ### Superset
 A1. Barbell Curl | 3x8-12 | primary: biceps
 A2. Face Pull | 3x12 | primary: rear delts
@@ -19,11 +19,11 @@ export function buildMarkdownInstructions(error?: string): string {
   return [
     "## Routine Markdown",
     error
-      ? `The importer reported “${error}” Correct the format of the routine you just sent. Keep the exercises, weeks, prescriptions, units and targets intact. Return the complete corrected routine now in one fenced markdown block.`
+      ? `The importer reported “${error}” Correct the format of the routine you just sent. Keep the exercises, weeks, prescriptions and targets intact. Return the complete corrected routine now in one fenced markdown block.`
       : "Discuss the plan first. Only when the athlete types `GENERATE IT` (all caps), reply with one fenced markdown block containing the complete routine. Return to coaching afterwards. Remind them to send GENERATE IT when ready.",
     "Follow the example below. Give 1–8 weeks and one repeating week of numbered days. Use ### Warm-up, Strength, Hypertrophy, Accessory, Conditioning, Mobility or Cooldown. Start a Superset, Circuit or Giant-set with its own ### heading. Start a new section to end the group. Match set counts within supersets, including changes.",
-    "One lift per line. Give a specific name with equipment, sets x reps or duration, then optional load with lb or kg, rest, tempo: and notes: fields separated by |. Never invent codes. For working lifts list primary: muscles and useful secondary: or incidental: muscles, comma-separated. Mark warm-ups or drills among working sets with | practice. Mark working sets in a warm-up with | work.",
-    "Put changes under the affected lift, e.g. - Weeks 3, 4 | 2x8. For a substitution add swap: followed by the new lift name, its load and muscle targets. For a different day structure end with ## Week 4 — Deload and ### Replace day 1 — Title followed by the full replacement sections. Give progression by movement class.",
+    "One lift per line. Give a specific name with equipment, sets x reps or duration, then optional effort (such as RPE 8, 2 RIR, 75% or BW), rest, tempo: and notes: fields separated by |. Do not prescribe absolute weights (lb or kg); the athlete picks weights during the workout. Never invent codes. For working lifts list primary: muscles and useful secondary: or incidental: muscles, comma-separated. Mark warm-ups or drills among working sets with | practice. Mark working sets in a warm-up with | work.",
+    "Put changes under the affected lift, e.g. - Weeks 3, 4 | 2x8. For a substitution add swap: followed by the new lift name and muscle targets. For a different day structure end with ## Week 4 — Deload and ### Replace day 1 — Title followed by the full replacement sections. Give progression by movement class.",
     "Example only. Replace the exercises, numbers and schedule to fit the athlete.",
     "```markdown\n" + MARKDOWN_EXAMPLE + "\n```",
   ].join("\n\n");
@@ -34,7 +34,7 @@ export function buildRequiredContract(): string {
     title: "Program Name",
     weeks: 8,
     progression: [{ applies: "Movement class", rule: "Add load when all sets reach the top of the rep range." }],
-    days: [{ day: 1, title: "Day Name", sections: [{ name: "Strength", type: "strength", groups: [{ type: "single", exercises: [{ name: "Exercise", sets: 3, reps: "5-8", load: "100", unit: "lb", rest: "2 min", tempo: "3-1-1", notes: "Stop with two reps in reserve.", countsTowardVolume: true, tags: { primary: ["quads"], secondary: [], incidental: [], modifiers: [] }, variants: [{ weeks: [2, 4], name: "Variation", sets: 3, reps: "5-8", load: "95 lb" }] }] }] }] }],
+    days: [{ day: 1, title: "Day Name", sections: [{ name: "Strength", type: "strength", groups: [{ type: "single", exercises: [{ name: "Exercise", sets: 3, reps: "5-8", load: "RPE 8", rest: "2 min", tempo: "3-1-1", notes: "Stop with two reps in reserve.", countsTowardVolume: true, tags: { primary: ["quads"], secondary: [], incidental: [], modifiers: [] }, variants: [{ weeks: [2, 4], name: "Variation", sets: 3, reps: "5-8", load: "RPE 7" }] }] }] }] }],
     overrides: [{ scope: "week", weekNumber: 4, reason: "Changed day structure", days: [{ day: 1, title: "Day Name", sections: [{ name: "Strength", type: "strength", groups: [{ type: "single", exercises: [{ name: "Exercise", sets: 3, reps: "5-8", countsTowardVolume: true, tags: { primary: ["quads"], secondary: [], incidental: [], modifiers: [] } }] }] }] }] }],
   };
 
@@ -44,7 +44,7 @@ export function buildRequiredContract(): string {
     "When emitting after GENERATE IT, return one JSON object with no fences or commentary. Use the field names and hierarchy in this example; use straight ASCII quotes.",
     "Plan no more than 8 weeks. `days` is the repeating weekly template. Use sparse `variants` for exercise-level changes and sparse `overrides` with complete replacement days for structural changes; omit unchanged weeks.",
     "Within each superset, every exercise must have the same effective set count. Do not impose this rule on circuits or giant-sets. Valid section types: warmup, explosive, strength, power, hypertrophy, accessory, metcon, cardio, conditioning, rehab, mobility, cooldown, training. Valid group types: single, superset, circuit, giant-set.",
-    "Every exercise needs `name`, numeric `sets`, `reps`, `countsTowardVolume` and muscle `tags` (primary, secondary, incidental, modifiers). `load`, `unit`, `rest`, `tempo`, and `notes` are optional. Mark productive work true; ordinary warmup, mobility, rehab, cooldown, and low-fatigue practice false. `sets` is the number of logged sets.",
+    "Every exercise needs `name`, numeric `sets`, `reps`, `countsTowardVolume` and muscle `tags` (primary, secondary, incidental, modifiers). `load`, `rest`, `tempo`, and `notes` are optional. Do not prescribe absolute weights (lb or kg); use `load` only for effort or intensity cues such as `RPE 8`, `2 RIR`, `75%`, or `BW`. Mark productive work true; ordinary warmup, mobility, rehab, cooldown, and low-fatigue practice false. `sets` is the number of logged sets.",
     "Variants can change the exercise name or its `sets`, `reps`, and `load`; use `weeks` to list only affected weeks. Include progression rules scoped to movement classes. Respect goals, equipment, injuries, schedule, and explicit constraints.",
     "Use readable exercise names with the actual equipment and setup. If a supplied exercise already has a verified `oec` reference, copy it unchanged alongside its matching `name`. Omit the reference when changing the exercise or setup. Never guess a code or version ID.",
     JSON.stringify(example),

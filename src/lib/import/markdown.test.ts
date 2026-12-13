@@ -8,7 +8,7 @@ import { applyResolutions } from "./resolution";
 import { parseRoutine } from "./parser";
 
 const header = "# Block — 4 weeks\n## Day 1 — Push\n";
-const bench = "- Barbell Bench Press | 3×8 | 82.5 kg | 2 min | primary: chest";
+const bench = "- Barbell Bench Press | 3×8 | RPE 8 | 2 min | primary: chest";
 const template = header + bench;
 
 describe("the Markdown routine in Prompt Studio", () => {
@@ -26,9 +26,10 @@ describe("the Markdown routine in Prompt Studio", () => {
     expect(strength.groups[1]).toMatchObject({
       type: "superset", exercises: [{ reps: "8-12" }, { rest: "60s" }],
     });
-    expect(strength.groups[0].exercises[0]).toMatchObject({ sets: 4, reps: "6", load: "185", unit: "lb" });
+    expect(strength.groups[0].exercises[0]).toMatchObject({ sets: 4, reps: "6", load: "RPE 8" });
+    expect(strength.groups[0].exercises[0].unit).toBeUndefined();
     expect(program.days[3].sections[1].groups[0].exercises[0]).toMatchObject({
-      canonicalExerciseId: "barbell-bench-press", sets: 2, reps: "6", load: "145", unit: "lb", rest: "3 min",
+      canonicalExerciseId: "barbell-bench-press", sets: 2, reps: "6", load: "RPE 6", rest: "3 min",
     });
     expect(countWeeklyVolume(program.days, 1).get("chest")).toBe(4);
     expect(countWeeklyVolume(program.days, 4).get("triceps")).toBe(1);
@@ -105,27 +106,35 @@ describe("the Markdown routine in Prompt Studio", () => {
     expect(parseRoutine(source).program.import?.rawMarkdown).toBe(source);
   });
 
-  it.each(["load: 62,5 | unit: kg", "unit: kg | load: 62,5", "62,5 kg"])(
-    "prefills a mobile set from %s", load => {
+  it.each(["load: 62,5 | unit: kg", "unit: kg | load: 62,5", "62,5 kg", "185 lb", "weight: 40 kg"])(
+    "silently strips prescribed weights (%s) and does not prefill mobile weight", load => {
       const { program } = parseRoutine(header + "- Barbell Bench Press | 3x8 | " + load);
       const exercise = program.days[0].sections[0].groups[0].exercises[0];
-      expect(suggestedSet(exercise, "")).toEqual({ weight: "62.5", unit: "kg", reps: "8" });
+      expect(exercise.load).toBeUndefined();
+      expect(exercise.unit).toBeUndefined();
+      expect(suggestedSet(exercise, "")).toEqual({ weight: "", unit: "lb", reps: "8" });
     },
   );
 
+  it("strips inline weights attached to sets x reps and weight-only week variants", () => {
+    const { program } = parseRoutine(header + "- BB Curl | 3x8 25kg | RPE 8\n  - Week 4 | 15 kg");
+    expect(program.days[0].sections[0].groups[0].exercises[0]).toMatchObject({ sets: 3, reps: "8", load: "RPE 8" });
+    expect(program.days[3].sections[0].groups[0].exercises[0]).toMatchObject({ sets: 3, reps: "8", load: "RPE 8" });
+  });
+
   it("applies weekly edits by exact name and day, leaving other days intact", () => {
     const source = template + "\n## Day 2 — Repeat\n" + bench +
-      "\n## Week 4 — Deload\n### Day 1\n- Barbell Bench Press | 62,5 kg\n### Day 2\n- Barbell Bench Press | sets: 1";
+      "\n## Week 4 — Deload\n### Day 1\n- Barbell Bench Press | RPE 6\n### Day 2\n- Barbell Bench Press | sets: 1";
     const { program } = parseRoutine(source);
     expect(program.days.slice(-2).map(d => d.sections[0].groups[0].exercises[0])).toMatchObject([
-      { sets: 3, load: "62.5", unit: "kg", canonicalExerciseId: "barbell-bench-press" },
-      { sets: 1, load: "82.5", unit: "kg", canonicalExerciseId: "barbell-bench-press" },
+      { sets: 3, load: "RPE 6", canonicalExerciseId: "barbell-bench-press" },
+      { sets: 1, load: "RPE 8", canonicalExerciseId: "barbell-bench-press" },
     ]);
     expect(() => parseRoutine(source.replace("### Day 1\n", ""))).toThrow(/Line 7 .*single exercise/);
   });
 
-  it("keeps a changed setup separate from the original weight and target muscles", () => {
-    const source = template + "\n  - Weeks 2, 3 | swap: BB Curl | 2x10\n  - Week 4 | 2x6 | 120 lbs";
+  it("keeps a changed setup separate from the original effort cue and target muscles", () => {
+    const source = template + "\n  - Weeks 2, 3 | swap: BB Curl | 2x10\n  - Week 4 | 2x6 | 2 RIR";
     const { program } = parseRoutine(source);
     for (const day of program.days.slice(1, 3)) {
       const lift = day.sections[0].groups[0].exercises[0];
@@ -135,14 +144,14 @@ describe("the Markdown routine in Prompt Studio", () => {
       expect(lift.unit).toBeUndefined();
     }
     expect(program.days[3].sections[0].groups[0].exercises[0]).toMatchObject({
-      load: "120", unit: "lb", canonicalExerciseId: "barbell-bench-press", tags: { primary: ["chest"] },
+      load: "2 RIR", canonicalExerciseId: "barbell-bench-press", tags: { primary: ["chest"] },
     });
   });
 
   it("treats a repeated name on a deload as the original exercise", () => {
     const { program } = parseRoutine(template + "\n- Week 4 | swap: Barbell Bench Press | 2x6");
     expect(program.days[3].sections[0].groups[0].exercises[0]).toMatchObject({
-      canonicalExerciseId: "barbell-bench-press", sets: 2, reps: "6", load: "82.5", unit: "kg",
+      canonicalExerciseId: "barbell-bench-press", sets: 2, reps: "6", load: "RPE 8",
     });
   });
 
@@ -194,12 +203,8 @@ describe("the Markdown routine in Prompt Studio", () => {
 
   it.each([
     [header + "- BB Curl | 8", 3],
-    [header + "- BB Curl | 3x8 25kg", 3],
     [header + "- BB Curl | 0x8", 3],
     [header + "- BB Curl | 3x8 | 15", 3],
-    [template + " | unit: lb", 3],
-    [header + "- BB Curl | 3x8 | load: 15", 3],
-    [template + "\n- Week 4 | unit: lb", 4],
     [header + "### Superset\n" + bench, 3],
     [template + " | coach: slow", 3],
     [template + "\n- Week 5 | 2x8", 4],

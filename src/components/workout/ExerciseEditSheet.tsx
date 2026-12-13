@@ -6,6 +6,7 @@ import {
   type CorrectionTarget,
 } from "@/components/catalog/ExerciseCorrectionSheet";
 import type { ProgramExercise } from "@/lib/programs/types";
+import { sanitizePrescriptionLoad } from "@/lib/workout/exerciseSwap";
 
 type Props = {
   exercise: ProgramExercise;
@@ -48,7 +49,7 @@ export function ExerciseEditSheet({ exercise, onSave, onClose, error }: Props) {
   const [correcting, setCorrecting] = useState(false);
   const [sets, setSets] = useState<string>(exercise.sets?.toString() ?? "");
   const [reps, setReps] = useState<string>(exercise.reps ?? "");
-  const [load, setLoad] = useState<string>(exercise.load ?? "");
+  const [load, setLoad] = useState<string>(sanitizePrescriptionLoad(exercise.load) ?? "");
   const [rest, setRest] = useState<string>(exercise.rest ?? "");
   const [notes, setNotes] = useState<string>(exercise.notes ?? "");
 
@@ -56,7 +57,7 @@ export function ExerciseEditSheet({ exercise, onSave, onClose, error }: Props) {
     const patch: Partial<ProgramExercise> = {
       sets: sets.trim() ? Number(sets) : undefined,
       reps: reps.trim() || undefined,
-      load: load.trim() || undefined,
+      load: sanitizePrescriptionLoad(load),
       rest: rest.trim() || undefined,
       // unit intentionally untouched — it lives on the exercise row as a
       // quick toggle, not in this form.
@@ -98,7 +99,12 @@ export function ExerciseEditSheet({ exercise, onSave, onClose, error }: Props) {
             <input value={reps} onChange={(e) => setReps(e.target.value)} className="input w-full" />
           </Field>
           <Field label="Load">
-            <input value={load} onChange={(e) => setLoad(e.target.value)} className="input w-full" />
+            <input
+              value={load}
+              onChange={(e) => setLoad(e.target.value)}
+              placeholder="e.g. RPE 8, 2 RIR, BW"
+              className="input w-full"
+            />
           </Field>
           <Field label="Rest">
             <input value={rest} onChange={(e) => setRest(e.target.value)} className="input w-full" />

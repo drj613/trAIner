@@ -47,6 +47,7 @@ test("the mobile bar advances, pins one rest clock and switches to Finish", asyn
   await page.getByRole("button", { name: "Close workout actions" }).tap();
   const bar = page.locator(".wk-bar");
   await bar.getByRole("button", { name: /Log set 1/ }).tap();
+  await page.getByRole("textbox", { name: /^Weight/ }).fill("100");
   await bar.getByRole("button", { name: /Save set 1/ }).tap();
   const timer = bar.getByRole("group", { name: "Rest timer" });
   await timer.getByRole("button", { name: "Pause rest" }).tap();
@@ -85,9 +86,13 @@ test("the workout bar follows a superset and starts rest only after the full rou
   }));
   const bar = page.locator(".wk-bar");
   await bar.getByRole("button", { name: /Log set 1 Romanian Deadlift/i }).tap();
+  await expect(page.getByRole("textbox", { name: /^Weight/ })).toHaveValue("");
+  await page.getByRole("textbox", { name: /^Weight/ }).fill("135");
   await bar.getByRole("button", { name: /Save set 1/ }).tap();
   await expect(bar.getByRole("group", { name: "Rest timer" })).toHaveCount(0);
   await bar.getByRole("button", { name: /Log set 1 Barbell Bench Press/i }).tap();
+  await expect(page.getByRole("textbox", { name: /^Weight/ })).toHaveValue("");
+  await page.getByRole("textbox", { name: /^Weight/ }).fill("105");
   await bar.getByRole("button", { name: /Save set 1/ }).tap();
   await expect(bar.getByRole("group", { name: "Rest timer" })).toContainText(/1:1[345]/);
   await expect(bar.getByRole("button", { name: /Log set 2 Romanian Deadlift/i })).toBeVisible();

@@ -22,7 +22,7 @@ async function seedLegacyWorkout(page: Page) {
           }] },
           { id: "second", type: "single", exercises: [{
             id: "press-slot", canonicalExerciseId: "barbell-bench-press", name: "Barbell Bench Press",
-            sets: 5, reps: "6", load: "100kg", unit: "kg", tags,
+            sets: 5, reps: "6", load: "RPE 8", unit: "kg", tags,
           }] },
         ],
       }],
@@ -137,7 +137,7 @@ test("OEC curl aliases keep separate previous sets through a mobile swap, reload
   await expect(page.getByText("Cleared", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Apply changes" }).tap();
   await expect(alternate.locator(".wk-ex-name")).toHaveText("Curl – Barbell");
-  await expect(alternate.locator(".wk-ex-rx")).not.toContainText("100kg");
+  await expect(alternate.locator(".wk-ex-rx")).not.toContainText("RPE 8");
   await expect(preferred.locator(".cell").first()).toHaveValue("50x8");
 
   await alternate.locator(".wk-ex-name").tap();

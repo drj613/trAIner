@@ -1,5 +1,6 @@
 import type { ProgramDay, ProgramExercise, ProgramGroup, WeightUnit, WorkoutSetLog } from "@/lib/programs/types";
 import type { CellMap } from "./cellMap";
+import { sanitizePrescriptionLoad } from "./exerciseSwap";
 import { parseCellToSet } from "./sessionState";
 import { parseDuration } from "./parseDuration";
 
@@ -35,7 +36,7 @@ export function repeatableSet(cell: string, unit?: WeightUnit) {
 }
 
 export function suggestedSet(exercise: Pick<ProgramExercise, "load" | "unit" | "reps">, previous: string): SetDraft | null {
-  const load = exercise.load?.trim() ?? "";
+  const load = sanitizePrescriptionLoad(exercise.load) ?? "";
   const reps = exercise.reps?.trim() ?? "";
   const bw = /^(bodyweight|bw)$/i.test(load);
   const last = parseCellToSet(previous, 1, exercise.unit);
@@ -53,13 +54,9 @@ export function suggestedSet(exercise: Pick<ProgramExercise, "load" | "unit" | "
   const exact = /^\d+$/.test(reps);
   if (!exact && !/^\d+\s*[-–]\s*\d+$/.test(reps)) return null;
   if (bw) return { unit: "BW", weight: "", reps: exact ? reps : "" };
-  const prescribed = /^(\d+(?:\.\d+)?)\s*(kg|lbs?)?$/i.exec(load);
-  const suffix = prescribed?.[2]?.toLowerCase();
-  const loadUnit = suffix ? (suffix === "kg" ? "kg" : "lb") : exercise.unit;
-  const unit = exercise.unit ?? loadUnit ?? "lb";
   return {
-    unit,
-    weight: loadUnit && loadUnit !== unit ? "" : prescribed?.[1] ?? "",
+    unit: exercise.unit ?? "lb",
+    weight: "",
     reps: exact ? reps : "",
   };
 }

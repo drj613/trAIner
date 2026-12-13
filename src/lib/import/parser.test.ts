@@ -1241,15 +1241,15 @@ describe("fixture: variants-multiweek (Stage 7)", () => {
     ]);
   });
 
-  it("sparse-override variant inherits sets/reps/tags, overrides load", () => {
+  it("sparse-override variant inherits sets/reps/tags and strips prescribed weights", () => {
     const { program } = review();
     const base = strengthEx(program, 1, 1);
     const w3 = strengthEx(program, 3, 1);
     expect(w3.sets).toBe(base.sets);
     expect(w3.reps).toBe(base.reps);
     expect(w3.tags).toEqual(base.tags);
-    expect(w3.load).toBe("63 kg");
-    expect(base.load).toBe("70 kg");
+    expect(w3.load).toBeUndefined();
+    expect(base.load).toBeUndefined();
   });
 
   it("override wins over variant on the overlapping week", () => {

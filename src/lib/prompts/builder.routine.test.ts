@@ -9,7 +9,8 @@ describe("routine generation contract", () => {
     expect(prompt).toContain("Within each superset");
     expect(prompt).not.toContain("same number of exercises in each superset");
     expect(prompt).toContain("load");
-    expect(prompt).toContain("unit");
+    expect(prompt).toContain("Do not prescribe absolute weights");
+    expect(prompt).not.toContain('"unit"');
     expect(prompt).toContain("tempo");
     expect(prompt).toContain("notes");
     expect(prompt).toContain("no more than 8 weeks");

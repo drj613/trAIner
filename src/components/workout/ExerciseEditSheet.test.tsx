@@ -11,7 +11,7 @@ const baseExercise = {
   name: "Bench Press",
   sets: 3,
   reps: "8-10",
-  load: "70kg",
+  load: "RPE 8",
   rest: "90s",
   notes: "pause 1s at chest",
   tags: { primary: [], secondary: [], incidental: [], modifiers: [] },
@@ -22,7 +22,7 @@ describe("ExerciseEditSheet", () => {
     render(<ExerciseEditSheet exercise={baseExercise} onSave={() => undefined} onClose={() => undefined} />);
     expect(screen.getByLabelText(/sets/i)).toHaveValue(3);
     expect(screen.getByLabelText(/reps/i)).toHaveValue("8-10");
-    expect(screen.getByLabelText(/load/i)).toHaveValue("70kg");
+    expect(screen.getByLabelText(/load/i)).toHaveValue("RPE 8");
     expect(screen.getByLabelText(/rest/i)).toHaveValue("90s");
     expect(screen.getByLabelText(/notes/i)).toHaveValue("pause 1s at chest");
   });
@@ -35,8 +35,18 @@ describe("ExerciseEditSheet", () => {
     await user.type(screen.getByLabelText(/reps/i), "6");
     await user.click(screen.getByRole("button", { name: /save/i }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-      sets: 3, reps: "6", load: "70kg", rest: "90s",
+      sets: 3, reps: "6", load: "RPE 8", rest: "90s",
     }));
+  });
+
+  it("ignores prescribed weights when opening or saving", async () => {
+    const onSave = jest.fn();
+    const user = userEvent.setup();
+    render(<ExerciseEditSheet exercise={{ ...baseExercise, load: "70kg" }} onSave={onSave} onClose={() => undefined} />);
+    expect(screen.getByLabelText(/load/i)).toHaveValue("");
+    await user.type(screen.getByLabelText(/load/i), "185 lb");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    expect(onSave.mock.calls[0][0].load).toBeUndefined();
   });
 
   it("has no unit field — unit lives on the exercise row toggle", () => {

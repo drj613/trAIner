@@ -32,22 +32,22 @@ test("imports the exact example from the mobile Studio and retains the deload on
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.getByLabel("Preview week").selectOption("4");
   await page.getByText("View exercises").tap();
-  await expect(page.getByText("2 sets × 6 · 145 lb")).toBeVisible();
+  await expect(page.getByText("2 sets × 6 · RPE 6")).toBeVisible();
   await page.getByRole("button", { name: /save program/i }).tap();
   await page.waitForURL(/\/programs\/[^/]+$/);
   await page.reload();
   await page.getByRole("button", { name: "WK 4" }).tap();
   await page.getByText("Push and pull", { exact: true }).tap();
   await expect(page.getByText("1 training day", { exact: true })).toBeVisible();
-  await expect(page.getByText(/2×\s*6\s*145 lb/)).toBeVisible();
+  await expect(page.getByText(/2×\s*6\s*RPE 6/)).toBeVisible();
   await page.getByRole("button", { name: "View workout" }).tap();
-  await expect(page.locator(".wk-ex-rx").filter({ hasText: "145 lb" })).toBeVisible();
+  await expect(page.locator(".wk-ex-rx").filter({ hasText: "RPE 6" })).toBeVisible();
 });
 
 test("locates a bad line in a file and lets the athlete correct and review it", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-write", "clipboard-read"]);
   await page.goto("import");
-  const source = "# Monday\n## Day 1 — Upper\n- BB Curl | 3x8 15 kg";
+  const source = "# Monday\n## Day 1 — Upper\n- BB Curl | 3x8 | badfield: oops";
   await page.getByLabel("Choose file").setInputFiles({
     name: "plan.md", mimeType: "text/markdown", buffer: Buffer.from(source),
   });
@@ -64,8 +64,8 @@ test("locates a bad line in a file and lets the athlete correct and review it", 
   expect(recovery).not.toContain("GENERATE IT");
   await page.getByRole("button", { name: "Edit line 3" }).tap();
   await expect(input).toBeFocused();
-  expect(await input.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("- BB Curl | 3x8 15 kg");
-  const fixed = source.replace("3x8 15 kg", "3x8 | 15 kg | primary: unknown");
+  expect(await input.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("- BB Curl | 3x8 | badfield: oops");
+  const fixed = source.replace("badfield: oops", "15 kg | primary: unknown");
   await input.fill(fixed);
   await validate.tap();
   await expect(page.getByText(/1 lift needs a primary muscle/)).toBeVisible();
@@ -102,7 +102,7 @@ test("fix an empty deload day and resolve a swapped exercise before saving", asy
 - Barbell Bench Press | 3x8 | 85 kg
 ## Day 2 — Pull
 - Face Pull | 3x10 | primary: rear delts
-  - Week 2 | swap: SFA1.EQBB | 2x8 | load: 12,5 | unit: kg | modifiers: slow
+  - Week 2 | swap: SFA1.EQBB | 2x8 | RPE 7 | 12,5 kg | modifiers: slow
 ## Week 2 — Deload
 ### Replace day 1 — Light push
 ### Replace day 2 — Pull
@@ -122,7 +122,9 @@ test("fix an empty deload day and resolve a swapped exercise before saving", asy
   const preview = page.getByRole("region", { name: "Weekly preview" });
   await preview.getByText("View exercises").nth(1).tap();
   await expect(preview.getByText("Barbell Curl", { exact: true })).toBeVisible();
-  await expect(preview.getByText("2 sets × 8 · 12.5 kg")).toBeVisible();
+  await expect(preview.getByText("2 sets × 8 · RPE 7")).toBeVisible();
+  await expect(preview).not.toContainText("12.5 kg");
+  await expect(preview).not.toContainText("55 kg");
   await expect(page.getByText(/needs? a primary muscle/)).toHaveCount(0);
   await page.getByRole("button", { name: /save program/i }).tap();
   await page.waitForURL(/\/programs\/[^/]+$/);
@@ -131,5 +133,5 @@ test("fix an empty deload day and resolve a swapped exercise before saving", asy
   await expect(page.getByText("Light push", { exact: true })).toBeVisible();
   await page.getByText("Pull", { exact: true }).tap();
   await expect(page.getByText("Barbell Curl", { exact: true })).toBeVisible();
-  await expect(page.getByText(/2×\s*8\s*12\.5 kg/)).toBeVisible();
+  await expect(page.getByText(/2×\s*8\s*RPE 7/)).toBeVisible();
 });

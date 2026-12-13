@@ -1,4 +1,5 @@
 import { SECTION_TYPES, type ProgramGroup, type SectionType } from "@/lib/programs/types";
+import { sanitizePrescriptionLoad } from "@/lib/workout/exerciseSwap";
 
 export class MarkdownError extends Error {
   constructor(readonly line: number, message: string) {
@@ -45,6 +46,13 @@ function positive(value: string, line: number, field: string, limit = Number.MAX
   return n;
 }
 
+const unlabeledWeight =
+  /^(?:@\s*)?[+-]?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:kg|lb)s?(?:\s*(?:each|\/\s*(?:hand|side|db)|per\s+(?:hand|side|db|dumbbell)))?$/i;
+const trailingInlineWeight =
+  /\s+(?:@\s*)?[+-]?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:kg|lb)s?(?:\s*(?:each|\/\s*(?:hand|side|db)|per\s+(?:hand|side|db|dumbbell)))?$/i;
+const effortCue =
+  /^(?:bw|bodyweight|rpe\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?|rir\s*\d+(?:\s*[-–]\s*\d+)?|\d+(?:\s*[-–]\s*\d+)?\s*rir|\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*%(?:\s*1rm)?|\d+(?:\s*[-–]\s*\d+)?\s*rm)$/i;
+
 function prescription(parts: string[], line: number, variant = false): Fields {
   const result: Fields = {};
   const seen = new Set<string>();
@@ -52,22 +60,14 @@ function prescription(parts: string[], line: number, variant = false): Fields {
     if (seen.has(field)) throw new MarkdownError(line, `Give only one ${field} per exercise.`);
     seen.add(field);
   }
-  function unit(value: string) {
-    const u = value.toLowerCase().replace(/s$/, "");
-    if ((u !== "lb" && u !== "kg") || (result.unit && result.unit !== u)) {
-      throw new MarkdownError(line, "Use one weight unit, lb or kg.");
-    }
-    result.unit = u;
-  }
   for (const part of parts) {
     const dose = /^(\d+)\s*[x×]\s*(.+)$/i.exec(part);
     if (dose) {
       once("sets"); once("reps");
       result.sets = positive(dose[1], line, "set", 500);
-      if (/\d\s*(?:kg|lb)s?\b/i.test(dose[2])) {
-        throw new MarkdownError(line, "Give weight its own field, like 3x8 | 40 kg.");
-      }
-      result.reps = dose[2].trim();
+      const reps = dose[2].replace(trailingInlineWeight, "").trim();
+      if (!reps) throw new MarkdownError(line, "Give sets and reps, for example 3x8 or 2x30s.");
+      result.reps = reps;
       continue;
     }
     const field = /^([a-z]+)\s*:\s*(.+)$/i.exec(part);
@@ -75,21 +75,18 @@ function prescription(parts: string[], line: number, variant = false): Fields {
     const value = field?.[2] ?? part;
     if (!key) {
       if (/^(?:work|practice)$/i.test(part)) key = part.toLowerCase();
-      else if (/^(?:bw|bodyweight|[-+]?\d+(?:[.,]\d+)?\s*(?:kg|lb)s?)$/i.test(part)) key = "load";
+      else if (unlabeledWeight.test(part)) continue;
+      else if (effortCue.test(part)) key = "load";
       else if (/^(?:\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?\s*(?:s|sec(?:ond)?s?|m|min(?:ute)?s?)|\d+:\d{2})$/i.test(part)) key = "rest";
     }
     if (!key) throw new MarkdownError(line, "Use sets × reps, then label extra fields like rest: 90s or notes: slow descent.");
+    if (key === "unit" || key === "weight") continue;
+    if (key === "load" && !sanitizePrescriptionLoad(value)) continue;
     once(key === "work" || key === "practice" ? "volume role" : key);
     switch (key) {
       case "sets": result.sets = positive(value, line, "set", 500); break;
       case "reps": case "notes": case "tempo": case "rest": result[key] = value; break;
-      case "load": {
-        const weight = /^([-+]?\d+(?:[.,]\d+)?)(?:\s*(kg|lb)s?)?$/i.exec(value);
-        if (weight?.[2]) unit(weight[2]);
-        result.load = weight ? weight[1].replace(",", ".") : value;
-        break;
-      }
-      case "unit": unit(value); break;
+      case "load": result.load = sanitizePrescriptionLoad(value); break;
       case "work": case "practice":
         if (field) throw new MarkdownError(line, "Write work or practice on its own.");
         result.countsTowardVolume = key === "work";
@@ -105,12 +102,6 @@ function prescription(parts: string[], line: number, variant = false): Fields {
       case "setup": result.canonicalExerciseId = value; break;
       default: throw new MarkdownError(line, `Unknown field “${key}”. Put coaching cues under notes.`);
     }
-  }
-  if (result.load && /^[+-]?\d+(?:[.,]\d+)?$/.test(result.load) && !result.unit) {
-    throw new MarkdownError(line, "Include lb or kg with the weight, like 40 kg.");
-  }
-  if (variant && result.unit && !result.load && !result.name) {
-    throw new MarkdownError(line, "Give the new weight and unit together.");
   }
   if (!variant && (!result.sets || !result.reps)) throw new MarkdownError(line, "Give sets and reps, for example 3x8 or 2x30s.");
   if (variant && !parts.length) throw new MarkdownError(line, "Add a prescription or swap for this week.");
@@ -156,6 +147,7 @@ export function parseMarkdownRoutine(source: string) {
       throw new MarkdownError(line, "This exercise already has a change for that week.");
     }
     const fields = prescription(parts, line, true);
+    if (!Object.keys(fields).length) return;
     if (fields.name && label(fields.name) === label(ex.name) && !fields.canonicalExerciseId) {
       delete fields.name;
       if (!Object.keys(fields).length) throw new MarkdownError(line, "Specify what changes for this exercise.");

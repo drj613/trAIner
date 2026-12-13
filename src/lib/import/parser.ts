@@ -8,6 +8,7 @@ import type { AliasDocument, ID, ImportWarning, ProfileDocument, ProgramDay, Pro
 import { emptyTags } from "@/lib/programs/types";
 import { normalizePrescription, validateProgram } from "@/lib/programs/validation";
 import { deriveEditingMetadata } from "@/lib/programs/editMetadata";
+import { sanitizePrescriptionLoad } from "@/lib/workout/exerciseSwap";
 import { looksLikeMarkdown, parseMarkdownRoutine } from "./markdown";
 import { parseLooseJson, type RecoveryReason } from "@/lib/import/sanitizeJson";
 import { baseExercisePath, overrideExercisePath } from "@/lib/import/paths";
@@ -752,7 +753,7 @@ function normalizeExercise(exercise: ImportPayload, path: string, warnings: Impo
     canonicalExerciseId: match.kind === "matched" ? match.item.id : undefined,
     sets: prescription.sets,
     reps: prescription.reps,
-    load: optionalString(exercise.load ?? exercise.weight),
+    load: sanitizePrescriptionLoad(optionalString(exercise.load ?? exercise.weight)),
     unit,
     rest: optionalString(exercise.rest),
     tempo: normalizeTempo(exercise),
@@ -810,7 +811,7 @@ function parseVariants(
       fields.reps = prescription.reps;
       warnings.push(...prescription.diagnostics.filter((diagnostic) => diagnostic.code === "reps-coerced"));
     }
-    const load = optionalString(entry.load ?? entry.weight);
+    const load = sanitizePrescriptionLoad(optionalString(entry.load ?? entry.weight));
     if (load !== undefined) fields.load = load;
     const rest = optionalString(entry.rest);
     if (rest !== undefined) fields.rest = rest;

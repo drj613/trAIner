@@ -217,10 +217,13 @@ describe("addExercise", () => {
   });
 });
 
-it("labels numeric weights exactly once and keeps effort and bodyweight cues intact", () => {
-  expect(prescriptionLoad({ load: "62.5", unit: "kg" })).toBe("62.5 kg");
-  expect(prescriptionLoad({ load: "+10", unit: "lb" })).toBe("+10 lb");
-  expect(prescriptionLoad({ load: "80 kg", unit: "kg" })).toBe("80 kg");
+it("ignores prescribed weights and keeps effort and bodyweight cues intact", () => {
+  expect(prescriptionLoad({ load: "62.5", unit: "kg" })).toBeUndefined();
+  expect(prescriptionLoad({ load: "+10", unit: "lb" })).toBeUndefined();
+  expect(prescriptionLoad({ load: "80 kg", unit: "kg" })).toBeUndefined();
+  expect(prescriptionLoad({ load: "185 lb" })).toBeUndefined();
   expect(prescriptionLoad({ load: "BW", unit: "lb" })).toBe("BW");
   expect(prescriptionLoad({ load: "RPE 8" })).toBe("RPE 8");
+  expect(prescriptionLoad({ load: "2 RIR" })).toBe("2 RIR");
+  expect(prescriptionLoad({ load: "75% 1RM" })).toBe("75% 1RM");
 });

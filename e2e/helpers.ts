@@ -105,7 +105,7 @@ export const IMPORT_PROGRAM_JSON = JSON.stringify({
     sections: [{
       type: "strength", name: "Strength",
       groups: [{ type: "single", exercises: [
-        { name: "Squat", sets: 3, reps: "5", load: "100kg" }
+        { name: "Squat", sets: 3, reps: "5", load: "RPE 8" }
       ]}]
     }]
   }]

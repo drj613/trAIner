@@ -19,14 +19,15 @@ describe("IrisSetEntry", () => {
     expect(change).toHaveBeenCalledWith(1, "150x5");
   });
 
-  it("keeps an explicit kg load and accepts a decimal comma on phone keyboards", async () => {
+  it("starts with an empty weight instead of prefilling prescribed weights and accepts a decimal comma on phone keyboards", async () => {
     const user = userEvent.setup();
     const change = jest.fn();
-    render(<IrisSetEntry exercise={{ ...squat, load: "60 kg" }} cells={[""]} onCellChange={change} />);
+    render(<IrisSetEntry exercise={{ ...squat, unit: "kg", load: "60 kg" }} cells={[""]} onCellChange={change} />);
     await user.click(screen.getByRole("button", { name: "Log set 1 for Squat" }));
     const weight = screen.getByLabelText("Weight (kg)");
+    expect(weight).toHaveValue("");
     await user.click(screen.getByLabelText("Increase Weight (kg) by 2.5"));
-    expect(weight).toHaveValue("62.5");
+    expect(weight).toHaveValue("2.5");
     await user.clear(weight);
     await user.type(weight, "61,5");
     await user.click(screen.getByRole("button", { name: "Log set 1" }));

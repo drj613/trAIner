@@ -133,7 +133,7 @@ it("keeps legacy versions and training results separate through two v2 restores"
 });
 
 it("keeps Markdown source and the Studio format preference across export and restore", async () => {
-  const source = "# Arms — 2 weeks\n## Day 1 — Pull\n- BB Curl | 3x10 | 20 kg\n  - Week 2 | 2x8";
+  const source = "# Arms — 2 weeks\n## Day 1 — Pull\n- BB Curl | 3x10 | RPE 8\n  - Week 2 | 2x8";
   const { program } = parseRoutine(source);
   const db = await getDb();
   await db.put("programs", program);
@@ -149,6 +149,6 @@ it("keeps Markdown source and the Studio format preference across export and res
   expect(restored.promptPresets).toEqual([expect.objectContaining({ id: "classic", routineFormat: "json" })]);
   expect(restored.programs[0].import?.rawMarkdown).toBe(source);
   expect(restored.programs[0].days[1].sections[0].groups[0].exercises[0]).toMatchObject({
-    canonicalExerciseId: "barbell-curl", sets: 2, reps: "8", load: "20", unit: "kg",
+    canonicalExerciseId: "barbell-curl", sets: 2, reps: "8", load: "RPE 8",
   });
 });

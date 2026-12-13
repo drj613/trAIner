@@ -1,10 +1,24 @@
 import type { ProgramDay, ProgramExercise, ProgramGroup } from "@/lib/programs/types";
 import type { ExerciseCatalogItem } from "@/lib/catalog/exercises";
 
+const PURE_NUMBER_WEIGHT = /^[+-]?\d+(?:[.,]\d+)?$/;
+const UNIT_WEIGHT =
+  /^(?:@\s*)?[+-]?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:kg|lb)s?(?:\s*(?:each|\/\s*(?:hand|side|db)|per\s+(?:hand|side|db|dumbbell)))?$/i;
+
+export function isPrescribedWeight(raw: string): boolean {
+  const value = raw.trim();
+  if (!value) return false;
+  return PURE_NUMBER_WEIGHT.test(value) || UNIT_WEIGHT.test(value);
+}
+
+export function sanitizePrescriptionLoad(raw?: string): string | undefined {
+  const value = raw?.trim();
+  if (!value || isPrescribedWeight(value)) return undefined;
+  return value;
+}
+
 export function prescriptionLoad(exercise?: Pick<ProgramExercise, "load" | "unit">): string | undefined {
-  const load = exercise?.load?.trim();
-  if (!load) return undefined;
-  return exercise?.unit && /^[+-]?\d+(?:[.,]\d+)?$/.test(load) ? `${load} ${exercise.unit}` : load;
+  return sanitizePrescriptionLoad(exercise?.load);
 }
 
 export function swapExercise(

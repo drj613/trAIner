@@ -10,7 +10,7 @@ import { ExerciseReplaceSheet } from "./ExerciseReplaceSheet";
 
 const bench: ProgramExercise = {
   id: "bench-slot", name: "Barbell Bench Press", canonicalExerciseId: "barbell-bench-press",
-  load: "135 lb", sets: 3, reps: "8",
+  load: "RPE 8", sets: 3, reps: "8",
   tags: { primary: ["chest"], secondary: [], incidental: [], modifiers: [] },
 };
 const day: ProgramDay = {
@@ -83,7 +83,7 @@ test("same movement opens with familiar versions first and the last actual set f
 test("does not carry the old prescription unless explicitly checked and resets that choice on a new pick", async () => {
   const { user, ui, onSelect } = setup();
   await user.click(await ui.findByRole("button", { name: /Incline Dumbbell Bench Press/, pressed: false }));
-  const keep = ui.getByRole("checkbox", { name: /Keep the original load \(135 lb\)/ });
+  const keep = ui.getByRole("checkbox", { name: /Keep the original load \(RPE 8\)/ });
   expect(keep).not.toBeChecked();
   await user.click(keep);
   await user.click(ui.getByRole("button", { name: /Machine Bench Press/, pressed: false }));
@@ -94,7 +94,7 @@ test("does not carry the old prescription unless explicitly checked and resets t
   const updated = swapExercise(day, bench.id, item, carry).sections[0].groups[0].exercises[0];
   expect(updated).toMatchObject({ id: bench.id, canonicalExerciseId: "machine-bench-press", reps: "8", sets: 3 });
   expect(updated.load).toBeUndefined();
-  expect(bench.load).toBe("135 lb");
+  expect(bench.load).toBe("RPE 8");
   await user.click(keep);
   await user.click(ui.getByRole("button", { name: "Replace exercise" }));
   expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: "machine-bench-press" }), true);

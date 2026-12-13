@@ -24,11 +24,11 @@ test("Iris lets a lifter review a dumbbell substitute without carrying the exist
   await expect(page.getByText("Cleared", { exact: true })).toBeVisible();
   await impact.getByText(/Compare full workouts/).tap();
   await expect(impact).toContainText("Dumbbell Squat");
-  await expect(impact).toContainText("100kg");
+  await expect(impact).toContainText("RPE 8");
   expect(await impact.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole("button", { name: "Apply changes" }).tap();
   await expect(exercise.locator(".wk-ex-name")).toHaveText("Dumbbell Squat");
-  await expect(exercise.locator(".wk-ex-rx")).not.toContainText("100kg");
+  await expect(exercise.locator(".wk-ex-rx")).not.toContainText("RPE 8");
   await page.reload();
   await expect(exercise.locator(".wk-ex-name")).toHaveText("Dumbbell Squat");
 });
