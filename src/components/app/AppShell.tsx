@@ -39,12 +39,6 @@ const navGroups = [
 function Brand() {
   return (
     <span className="app-brand">
-      <svg viewBox="0 0 32 32" fill="none" aria-hidden>
-        <rect width="32" height="32" rx="8" fill="var(--accent)" />
-        <g transform="rotate(-36 16 16)" stroke="var(--accent-fg)" strokeLinecap="round" strokeWidth="2.6">
-          <path d="M5 13.5v5M9.5 10.5v11M22.5 10.5v11M27 13.5v5M10 16h12" />
-        </g>
-      </svg>
       <span>tr<strong>AI</strong>ner</span>
     </span>
   );
