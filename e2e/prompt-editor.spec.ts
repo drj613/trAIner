@@ -21,6 +21,9 @@ test("prompt editor fits a narrow preview, including long edited text", async ({
   await page.getByLabel("Optional coaching").check();
   await page.getByText("Read the coaching instructions", { exact: true }).click();
   await page.getByText("Read the output requirements", { exact: true }).click();
+  await expect(page.getByText(/# Upper body — 4 weeks/)).toBeVisible();
+  await expect.poll(fits).toBe(true);
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
   await page.getByText("Example routine structure", { exact: true }).click();
   await expect.poll(fits).toBe(true);
   await page.setViewportSize({ width: 320, height: 640 });
@@ -60,7 +63,7 @@ test("field previews match the complete copied prompt", async ({ page, context }
   expect(text).toContain("My own coach instructions.");
   expect(text).toContain("Equipment: Full gym");
   expect(text).toContain("- Sore shoulder");
-  expect(text).toContain("## Routine JSON contract");
+  expect(text).toContain("## Routine Markdown");
   expect(text).toContain("Only when the athlete types `GENERATE IT`");
   expect(text).toContain("## Optional coaching");
   expect(text).not.toContain("Stronger squats");
@@ -92,7 +95,7 @@ test("keeps the draft across profile setup and previews precisely what is copied
   await expect(page.getByRole("status")).toContainText("Copied the complete prompt");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toEqual(preview);
   await page.getByRole("link", { name: "Go to Import" }).click();
-  await expect(page.getByLabel("Routine JSON")).toBeVisible();
+  await expect(page.getByLabel("Routine text")).toBeVisible();
 });
 
 test("blocked clipboard opens a selected manual copy with the current draft", async ({ page }) => {

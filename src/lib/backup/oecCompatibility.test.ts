@@ -1,5 +1,6 @@
 import { deleteDB } from "idb";
 import { analyzeProgram } from "@/lib/analysis/analyze";
+import { parseRoutine } from "@/lib/import/parser";
 import { oecForId } from "@/lib/catalog/oec";
 import type { BackupDocumentV2, ProgramDay, WorkoutLogEntry } from "@/lib/programs/types";
 import { buildTrainingRecap, recentTraining } from "@/lib/prompts/trainingRecap";
@@ -129,4 +130,25 @@ it("keeps legacy versions and training results separate through two v2 restores"
     expect({ ...backup, exportedAt: expected.exportedAt }).toEqual(expected);
     expect(trainingResults(backup)).toEqual(baseline);
   }
+});
+
+it("keeps Markdown source and the Studio format preference across export and restore", async () => {
+  const source = "# Arms — 2 weeks\n## Day 1 — Pull\n- BB Curl | 3x10 | 20 kg\n  - Week 2 | 2x8";
+  const { program } = parseRoutine(source);
+  const db = await getDb();
+  await db.put("programs", program);
+  await db.put("promptPresets", {
+    id: "classic", name: "Classic", personaIds: [], editedBlocks: {}, fieldOn: {},
+    schemaOn: true, routineFormat: "json", createdAt: stamp, updatedAt: stamp,
+  });
+  const backup = await exportBackup();
+  resetDbConnection();
+  await deleteDB(DB_NAME);
+  await restoreBackup(JSON.parse(JSON.stringify(backup)));
+  const restored = await exportBackup();
+  expect(restored.promptPresets).toEqual([expect.objectContaining({ id: "classic", routineFormat: "json" })]);
+  expect(restored.programs[0].import?.rawMarkdown).toBe(source);
+  expect(restored.programs[0].days[1].sections[0].groups[0].exercises[0]).toMatchObject({
+    canonicalExerciseId: "barbell-curl", sets: 2, reps: "8", load: "20", unit: "kg",
+  });
 });

@@ -38,7 +38,7 @@ import { storePendingDiff } from "@/lib/workout/pendingDiff";
 import { getRenderableDays } from "@/lib/programs/overrides";
 import { ExerciseReplaceSheet } from "./ExerciseReplaceSheet";
 import { ExerciseEditSheet } from "./ExerciseEditSheet";
-import { swapExercise } from "@/lib/workout/exerciseSwap";
+import { prescriptionLoad, swapExercise } from "@/lib/workout/exerciseSwap";
 import type { ExerciseCatalogItem } from "@/lib/catalog/exercises";
 import { toTitleCase } from "@/lib/catalog/normalize";
 import { GroupRail } from "./GroupRail";
@@ -298,7 +298,7 @@ const ExerciseRow = memo(function ExerciseRow({
   const prescription = [
     exercise.sets ? `${exercise.sets}×` : "",
     exercise.reps ?? "",
-    exercise.load ?? "",
+    prescriptionLoad(exercise),
     exercise.rest ? `rest ${exercise.rest}` : "",
   ]
     .filter(Boolean)
@@ -327,7 +327,7 @@ const ExerciseRow = memo(function ExerciseRow({
           const prescribedStr = bodyweightOnly && exercise.reps ? `BWx${exercise.reps}` : i === 0 ? [
             exercise.sets ? `${exercise.sets}×` : "",
             exercise.reps ?? "",
-            exercise.load ?? "",
+            prescriptionLoad(exercise),
           ].filter(Boolean).join(" ") : "";
           return (
             <SetCell

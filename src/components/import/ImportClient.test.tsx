@@ -30,7 +30,8 @@ jest.mock("react-router-dom", () => ({
 
 // Mock the parser to return a test program
 jest.mock("@/lib/import/parser", () => ({
-  parseProgramJson: jest.fn(() => ({
+  ...jest.requireActual("@/lib/import/parser"),
+  parseRoutine: jest.fn(() => ({
     program: {
       id: "test-prog",
       title: "Test Program",
@@ -89,9 +90,9 @@ describe("ImportClient confirm step pluralization", () => {
   it("shows pasted line and character counts without changing the source", () => {
     render(<ImportClient />, { wrapper: MemoryRouter });
     const source = '{\n  "days": []\n}';
-    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: source } });
-    expect(screen.getByText(`3 lines · ${source.length} characters`)).toBeInTheDocument();
-    expect(screen.getByLabelText("Routine JSON")).toHaveValue(source);
+    fireEvent.change(screen.getByLabelText("Routine text"), { target: { value: source } });
+    expect(screen.getByText(`JSON · 3 lines · ${source.length} characters`)).toBeInTheDocument();
+    expect(screen.getByLabelText("Routine text")).toHaveValue(source);
   });
 
   it("does not use (s) suffixes in confirm step", async () => {
@@ -114,7 +115,7 @@ describe("ImportClient confirm step pluralization", () => {
     mockSaveProgram.mockClear();
     const user = userEvent.setup();
     render(<ImportClient />, { wrapper: MemoryRouter });
-    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: "{}" } });
+    fireEvent.change(screen.getByLabelText("Routine text"), { target: { value: "{}" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.click(await screen.findByRole("button", { name: /^Select Day 1/ }));
     const setCount = await screen.findByLabelText("Sets");
@@ -129,7 +130,7 @@ describe("ImportClient confirm step pluralization", () => {
   it("reopens exercise resolution after adding an exercise in review", async () => {
     const user = userEvent.setup();
     render(<ImportClient />, { wrapper: MemoryRouter });
-    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: "{}" } });
+    fireEvent.change(screen.getByLabelText("Routine text"), { target: { value: "{}" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.click(await screen.findByRole("button", { name: /^Select Day 1/ }));
     await user.click(await screen.findByRole("button", { name: "Add exercise" }));
@@ -143,7 +144,7 @@ describe("ImportClient confirm step pluralization", () => {
     mockSaveProgram.mockClear();
     const user = userEvent.setup();
     render(<ImportClient />, { wrapper: MemoryRouter });
-    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: "{}" } });
+    fireEvent.change(screen.getByLabelText("Routine text"), { target: { value: "{}" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.click(await screen.findByRole("button", { name: /^Select Day 1/ }));
     const catalogItem = exerciseCatalog[0];

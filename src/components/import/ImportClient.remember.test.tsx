@@ -193,7 +193,7 @@ describe("ImportClient: import choices are local by default", () => {
     const user = await chooseVersion("barbell-high-bar-squat", fourWeekJson);
     await user.click(screen.getByRole("button", { name: /review import/i }));
     expect(screen.queryByText("Back Squat needs a specific version chosen.")).not.toBeInTheDocument();
-    expect(screen.getByText(/Back Squat will link to High Bar Back Squat; its name is kept/)).toBeInTheDocument();
+    expect(screen.getByText(/Back Squat will link to High Bar Back Squat and keep its name/)).toBeInTheDocument();
     expect(screen.getByText(/Further review is optional/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /save program/i }));
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));

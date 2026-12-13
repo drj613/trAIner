@@ -213,11 +213,11 @@ test("confirmation stays compact on mobile with many weeks and workouts", async 
 test("prompt builder keeps the required contract on and optional coaching off by default", async ({ page }) => {
   await page.goto("prompts");
   await expect(page.getByLabel("Optional coaching")).not.toBeChecked();
-  await expect(page.getByRole("heading", { name: "Routine JSON contract" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Routine format" })).toBeVisible();
   await expect(page.getByText("Read the coaching instructions", { exact: true })).toHaveCount(0);
   await page.getByLabel("Optional coaching").check();
   await expect(page.getByText("Read the coaching instructions", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Routine JSON contract" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Routine format" })).toBeVisible();
 });
 
 test("applies an AI grouping-only change with shared routine scope", async ({ page }) => {

@@ -1,10 +1,10 @@
 import type { ProgramDay, ProgramExercise, ProgramGroup } from "@/lib/programs/types";
 import type { ExerciseCatalogItem } from "@/lib/catalog/exercises";
 
-export function prescriptionLoad(exercise?: ProgramExercise): string | undefined {
+export function prescriptionLoad(exercise?: Pick<ProgramExercise, "load" | "unit">): string | undefined {
   const load = exercise?.load?.trim();
   if (!load) return undefined;
-  return exercise?.unit && /^\d+(?:\.\d+)?$/.test(load) ? `${load} ${exercise.unit}` : load;
+  return exercise?.unit && /^[+-]?\d+(?:[.,]\d+)?$/.test(load) ? `${load} ${exercise.unit}` : load;
 }
 
 export function swapExercise(

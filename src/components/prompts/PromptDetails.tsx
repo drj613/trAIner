@@ -52,7 +52,7 @@ function renderTextBlocks(text: string, paragraphLabels: readonly string[]): Rea
     const line = lines[lineIndex].trim();
     if (!line) { flushParagraph(); flushList(); continue; }
 
-    const fence = line.match(/^```(json)?\s*$/i);
+    const fence = line.match(/^```(json|markdown)?\s*$/i);
     if (fence) {
       flushParagraph(); flushList();
       const source: string[] = [];
@@ -60,7 +60,9 @@ function renderTextBlocks(text: string, paragraphLabels: readonly string[]): Rea
         source.push(lines[++lineIndex]);
       }
       if (lineIndex + 1 < lines.length) lineIndex += 1;
-      if (fence[1]) {
+      if (fence[1]?.toLowerCase() === "markdown") {
+        blocks.push(<pre className="studio-format-example" key={`example-${blocks.length}`}>{source.join("\n")}</pre>);
+      } else if (fence[1]) {
         try {
           const value = JSON.parse(source.join("\n")) as JsonValue;
           blocks.push(renderExample(value, `example-${blocks.length}`));
@@ -106,7 +108,8 @@ function renderTextBlocks(text: string, paragraphLabels: readonly string[]): Rea
       }
     }
 
-    const field = line.match(/^([^:]{1,100}):\s*(.*)$/);
+    // Named paragraphs may themselves contain syntax such as "swap: ...".
+    const field = paragraphLabels.length ? null : line.match(/^([^:]{1,100}):\s*(.*)$/);
     if (field) {
       flushParagraph(); flushList();
       if (!field[2]) {

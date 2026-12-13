@@ -49,7 +49,7 @@ test("Iris keeps the prompt and copy actions in reach while editing from mobile 
   await done.tap();
 
   await page.getByRole("button", { name: "Prompt details" }).tap();
-  await expect(dialog.getByRole("heading", { name: "Routine JSON contract" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Routine format" })).toBeVisible();
   await done.tap();
   await page.getByRole("button", { name: "Preview", exact: true }).tap();
   const text = await dialog.getByLabel("Complete prompt").inputValue();

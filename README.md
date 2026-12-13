@@ -21,16 +21,16 @@ standalone dataset. See [NOTICE](NOTICE) for details.
 
 ### Getting started
 
-Already have a routine? Choose **Import** to paste or upload its JSON, or **Routines → New routine** to build it manually.
+Already have a routine? Choose **Import** to paste or upload [routine Markdown](./docs/routine-markdown.md) or JSON, or **Routines → New routine** to build it manually.
 
 1. Fill in **Profile** with your goals, available equipment and schedule. You can also start without a profile.
 2. Open **Prompt Studio**. Describe the routine you want, choose one or more coaches and select which profile details to share. **Preview** shows the exact text that **Copy prompt** puts on your clipboard.
-3. Paste the prompt into your AI chat. Discuss the plan, then send `GENERATE IT` in all caps when you want the routine JSON.
-4. Go to **Import**, paste the JSON and review the exercise matches. Save the routine to find it in **Routines**.
+3. Paste the prompt into your AI chat. Discuss the plan, then send `GENERATE IT` in all caps when you want the routine. Prompt Studio asks for Markdown by default. Choose **JSON** under **Routine format** to use the previous format. In Iris, tap the format above **Copy prompt** to open these settings.
+4. Go to **Import**, paste the whole routine and review the exercise matches, weights and weekly changes. Save the routine to find it in **Routines**.
 
 To build on your recent training, tap **Plan my next block** under the brief. Choose two or four weeks, a routine and the lifts to include. **Review recap** lets you edit the dates and sets before adding them to the prompt. The recap uses completed workouts and leaves out skipped sessions, notes and free-text cells. Profile and injury settings apply separately. Check **Preview** to see exactly what you’ll share.
 
-The studio keeps your draft in memory as you move between screens. Reloading the app or choosing **Reset prompt** clears the draft. Save a preset to reuse coach selections, edited instructions, field choices and optional coaching. Your routine brief, training recap and temporary injuries belong only to the current draft.
+The studio keeps your draft in memory as you move between screens. Reloading the app or choosing **Reset prompt** clears the draft. Save a preset to reuse coach selections, edited instructions, field choices, routine format and optional coaching. Your routine brief, training recap and temporary injuries belong only to the current draft.
 
 ### Logging a workout
 

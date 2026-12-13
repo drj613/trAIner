@@ -73,12 +73,12 @@ test("History export previews, filters inclusively, copies, and downloads identi
   await clearDb(page);
   await page.goto("import");
 
-  await page.getByLabel("Choose JSON file").setInputFiles({
+  await page.getByLabel("Choose file").setInputFiles({
     name: "history-export-routine.json",
     mimeType: "application/json",
     buffer: Buffer.from(ROUTINE),
   });
-  await expect(page.getByLabel("Routine JSON")).toHaveValue(ROUTINE);
+  await expect(page.getByLabel("Routine text")).toHaveValue(ROUTINE);
   await expect(page.getByRole("status")).toHaveText("Loaded history-export-routine.json");
   await page.getByRole("button", { name: /validate/i }).click();
   await chooseImportVersions(page);

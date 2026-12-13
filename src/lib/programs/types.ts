@@ -68,6 +68,7 @@ export type ProgramDocument = {
   editing?: ProgramEditingMetadata;
   import?: {
     rawJson: unknown;
+    rawMarkdown?: string;
     warnings: ImportWarning[];
   };
   profileSnapshot?: ProfileDocument;
@@ -230,6 +231,8 @@ export type ImportWarning = {
   replacementValue?: unknown;
   targetId?: ID;
   affectedWeeks?: number[];
+  // An unresolved Markdown lift can inherit the chosen setup's targets.
+  catalogMuscles?: { primaryExcept: number[]; secondaryExcept: number[] };
   suggestions?: ExerciseSuggestion[];
   sectionType?: string;
   resolutionKind?: "underspecified" | "unmatched";
@@ -282,6 +285,8 @@ export type BackupDocumentV2 = Omit<BackupDocumentV1, "version" | "aliases"> & {
  */
 export type BackupDocument = BackupDocumentV1 | BackupDocumentV2;
 
+export type RoutineFormat = "markdown" | "json";
+
 export type PromptPresetDocument = {
   id: ID;
   name: string;
@@ -289,6 +294,7 @@ export type PromptPresetDocument = {
   editedBlocks: Record<string, string>;
   fieldOn: Record<string, boolean>;
   schemaOn: boolean;
+  routineFormat?: RoutineFormat;
   coachingOn?: boolean;
   createdAt: ISODate;
   updatedAt: ISODate;

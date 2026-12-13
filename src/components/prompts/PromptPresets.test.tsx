@@ -34,6 +34,7 @@ function setup() {
     editedBlocks={{ rp: DEFAULT_PERSONAS.find((p) => p.id === "rp")!.block, pl: "Custom text" }}
     fieldOn={{ goals: true }}
     coachingOn
+    routineFormat="json"
     onLoad={onLoad}
   />);
   return { user, onLoad };
@@ -45,7 +46,7 @@ it("saves a separate preset by keyboard, then identifies the selection when load
   await user.type(name, "  Strength  {Enter}");
   const saved = repo.save.mock.calls[0][0];
   expect(saved).toMatchObject({
-    name: "Strength", personaIds: ["rp", "pl"], fieldOn: { goals: true }, coachingOn: true, schemaOn: true,
+    name: "Strength", personaIds: ["rp", "pl"], fieldOn: { goals: true }, coachingOn: true, schemaOn: true, routineFormat: "json",
   });
   expect(saved.id).not.toEqual(original.id);
   expect(saved.editedBlocks).toEqual({ pl: "Custom text" });

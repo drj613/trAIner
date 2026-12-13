@@ -47,6 +47,17 @@ describe("PromptDetails", () => {
     expect(screen.getByText("Ask focused questions first.")).toBeInTheDocument();
   });
 
+  it("keeps Markdown field syntax in the labelled paragraph and preserves the example", () => {
+    const { container } = render(<PromptDetails
+      text={"## Routine Markdown\n\nUse swap: followed by the new lift.\n\nFollow the example.\n\n```markdown\n- Curl | 3x8\n  - Week 2 | 3x9\n```"}
+      paragraphLabels={["Weekly changes", "Example"]}
+    />);
+    expect(screen.getByRole("heading", { name: "Weekly changes" }).parentElement)
+      .toHaveTextContent("Use swap: followed by the new lift.");
+    expect(screen.getByRole("heading", { name: "Example" }).parentElement).toHaveTextContent("Follow the example.");
+    expect(container.querySelector("pre")?.textContent).toBe("- Curl | 3x8\n  - Week 2 | 3x9");
+  });
+
   it("displays XML-shaped source as readable labeled content, not markup", () => {
     render(<PromptDetails text={`## Output\n<routine>\n  <weeks>8</weeks>\n  <days>\n    <day>Lower A</day>\n  </days>\n</routine>`} />);
 

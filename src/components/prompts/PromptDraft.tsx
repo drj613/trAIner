@@ -13,6 +13,7 @@ function choices(preset?: PromptPresetDocument) {
     ) as Record<string, string>,
     fieldOn: Object.fromEntries(PROFILE_FIELDS.map(({ key }) => [key, preset?.fieldOn[key] ?? true])),
     coachingOn: preset?.coachingOn ?? false,
+    routineFormat: preset?.routineFormat === "json" ? "json" as const : "markdown" as const,
   };
 }
 

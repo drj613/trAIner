@@ -453,7 +453,7 @@ export function RoutinesIndexClient() {
           </div>
           <div className="flex flex-wrap gap-3 p-5">
             <Link to="/programs/new" className="button"><ListPlus size={17} aria-hidden />New routine</Link>
-            <Link to="/import" className="button secondary"><FileInput size={16} aria-hidden />Import JSON</Link>
+            <Link to="/import" className="button secondary"><FileInput size={16} aria-hidden />Import routine</Link>
             <Link to="/prompts" className="button secondary"><WandSparkles size={16} aria-hidden />Open Prompt Studio</Link>
           </div>
         </section>

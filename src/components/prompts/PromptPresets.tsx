@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Trash2, Undo2 } from "lucide-react";
-import type { PromptPresetDocument } from "@/lib/programs/types";
+import type { PromptPresetDocument, RoutineFormat } from "@/lib/programs/types";
 import { DEFAULT_PERSONAS } from "@/lib/prompts/personas";
 import { promptPresetRepo } from "@/lib/storage/promptPresetRepo";
 
@@ -9,12 +9,13 @@ type PromptPresetsProps = {
   editedBlocks: Record<string, string>;
   fieldOn: Record<string, boolean>;
   coachingOn: boolean;
+  routineFormat: RoutineFormat;
   onLoad: (preset: PromptPresetDocument) => void;
 };
 
 type PresetNotice = { action: "Saved" | "Loaded" | "Restored"; preset: PromptPresetDocument };
 
-export function PromptPresets({ selectedIds, editedBlocks, fieldOn, coachingOn, onLoad }: PromptPresetsProps) {
+export function PromptPresets({ selectedIds, editedBlocks, fieldOn, coachingOn, routineFormat, onLoad }: PromptPresetsProps) {
   const [presets, setPresets] = useState<PromptPresetDocument[]>([]);
   const [name, setName] = useState("");
   const [deleted, setDeleted] = useState<PromptPresetDocument>();
@@ -50,6 +51,7 @@ export function PromptPresets({ selectedIds, editedBlocks, fieldOn, coachingOn, 
       editedBlocks: Object.fromEntries(edits),
       fieldOn: { ...fieldOn },
       coachingOn,
+      routineFormat,
       schemaOn: true,
       createdAt: "",
       updatedAt: "",

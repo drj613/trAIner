@@ -39,6 +39,11 @@ describe("readImportFile", () => {
     await expect(readImportFile(fileWith('{"days":[],"programs":[]}'))).resolves.toMatchObject({ kind: "text" });
   });
 
+  it("recognizes a workspace backup even after an introductory heading", async () => {
+    const file = fileWith('## Backup\n\n{"programs":[],"logs":[]}');
+    await expect(readImportFile(file)).resolves.toMatchObject({ kind: "error", reason: "backup" });
+  });
+
   it("returns a fixed message when reading fails", async () => {
     const file = { name: "routine.json", size: 2, text: jest.fn().mockRejectedValue(new Error("private details")) } as unknown as File;
 
