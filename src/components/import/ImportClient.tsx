@@ -4,10 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Link, useNavigate } from "react-router-dom";
 import { Copy, FileUp, Save, Wand2 } from "lucide-react";
-import { parseProgramJson, ImportError, type ImportReview } from "@/lib/import/parser";
+import { looksLikeMarkdown, MarkdownError } from "@/lib/import/markdown";
+import { resolveCountsTowardVolume } from "@/lib/analysis/volumeRole";
+import { muscleLabels, mapMuscleExpanded } from "@/lib/analysis/muscles";
+import { parseRoutine, ImportError, type ImportReview } from "@/lib/import/parser";
 import { resolvedCodeLabel } from "@/lib/catalog/oec";
 import type { RecoveryReason } from "@/lib/import/sanitizeJson";
-import { buildRecoveryPrompt } from "@/lib/prompts/builder";
+import { buildRecoveryPrompt, buildMarkdownInstructions, MARKDOWN_EXAMPLE } from "@/lib/prompts/builder";
 import {
   extractUnresolvedExercises,
   applyResolutions,
@@ -39,12 +42,39 @@ import { baseExercisePath, overrideExercisePath } from "@/lib/import/paths";
 import { getOverrideReplacementDays, getRenderableDays } from "@/lib/programs/overrides";
 import { readImportFile } from "@/lib/import/fileSource";
 
+// Selection alone can leave the bad line off-screen. Measure wrapped lines
+// at the editor's actual width without changing the athlete's text or undo stack.
+function editLine(input: HTMLTextAreaElement, line: number) {
+  const lines = input.value.split("\n");
+  const prefix = lines.slice(0, line - 1).join("\n");
+  const start = line > 1 ? prefix.length + 1 : 0;
+  const measure = input.cloneNode(false) as HTMLTextAreaElement;
+  measure.removeAttribute("id");
+  measure.setAttribute("aria-hidden", "true");
+  Object.assign(measure.style, {
+    position: "fixed", visibility: "hidden", width: `${input.offsetWidth}px`, height: "0", minHeight: "0",
+  });
+  measure.value = input.value.slice(0, start);
+  input.after(measure);
+  const offset = measure.scrollHeight - input.clientHeight / 2;
+  measure.remove();
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(start, start + lines[line - 1].length);
+  input.scrollTop = offset;
+  input.scrollIntoView?.({ block: "center" });
+}
+
 type Step = "paste" | "resolve" | "confirm";
 
-function ImportErrorHelp({ reason, message }: { reason: RecoveryReason; message: string }) {
+type SourceError = { reason: RecoveryReason; message: string } | { reason: "markdown"; message: string; line: number };
+
+function ImportErrorHelp({ error, onEdit }: { error: SourceError; onEdit: (line: number) => void }) {
+  const { reason, message } = error;
   const [copyState, setCopyState] = useState<"idle" | "copying" | "copied" | "manual">("idle");
   const help = useRef<HTMLDivElement>(null);
-  const prompt = buildRecoveryPrompt(reason, message);
+  const prompt = reason === "markdown"
+    ? buildMarkdownInstructions(message)
+    : buildRecoveryPrompt(reason, message);
 
   useEffect(() => {
     help.current?.scrollIntoView?.({ block: "nearest" });
@@ -65,7 +95,12 @@ function ImportErrorHelp({ reason, message }: { reason: RecoveryReason; message:
       <p id="routine-json-error" role="alert" className="text-sm font-semibold" style={{ color: "var(--bad)", overflowWrap: "anywhere" }}>
         {message}
       </p>
-      <p className="text-sm muted">You can fix the JSON above or ask the same AI chat to send a corrected version.</p>
+      {error.reason === "markdown" && (
+        <button type="button" className="button justify-self-start" onClick={() => onEdit(error.line)}>
+          Edit line {error.line}
+        </button>
+      )}
+      <p className="text-sm muted">You can fix the {reason === "markdown" ? "Markdown" : "JSON"} above or ask the same AI chat to send a corrected version.</p>
       <button
         type="button"
         className="button secondary justify-self-start"
@@ -97,18 +132,18 @@ export function ImportClient() {
   const { saveProgram } = useLocalData();
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>("paste");
-  const [json, setJson] = useState("");
+  const [source, setSource] = useState("");
   const [review, setReview] = useState<ImportReview | undefined>();
   const [draft, setDraft] = useState<ImportDraft | undefined>();
-  const [parseError, setParseError] = useState<string | null>(null);
-  const [recoveryReason, setRecoveryReason] = useState<RecoveryReason>("syntax");
+  const [parseError, setParseError] = useState<SourceError | null>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [rememberNotice, setRememberNotice] = useState<string | null>(null);
   // The document already written for the CURRENT paste, and the paste it was
   // written for. Kept across edits on purpose: re-validating the same text must
   // update that document, not create a second one for the same routine.
   const [savedProgramId, setSavedProgramId] = useState<string | null>(null);
-  const [savedJson, setSavedJson] = useState<string | null>(null);
+  const [savedSource, setSavedSource] = useState<string | null>(null);
   // Whether the last save finished with nothing changed since — the only thing
   // that swaps Save for "Open program".
   const [settled, setSettled] = useState(false);
@@ -129,7 +164,7 @@ export function ImportClient() {
   }, []);
 
   function updateSource(text: string, fileName: string | null = null) {
-    setJson(text);
+    setSource(text);
     setParseError(null);
     setFileError(null);
     setLoadedFileName(fileName);
@@ -228,8 +263,8 @@ export function ImportClient() {
       ]);
       setUserExercises(userExs);
       const context = createMigrationContext(aliases, userExs, overrides);
-      const result = parseProgramJson(json, undefined, aliases, userExs, context);
-      const nextDraft = createImportDraft(result, json);
+      const result = parseRoutine(source, undefined, aliases, userExs, context);
+      const nextDraft = createImportDraft(result, source);
       setDraft(nextDraft);
       const reviewResult = { ...result, warnings: [...nextDraft.currentWarnings, ...nextDraft.correctionHistory] };
       setReview(reviewResult);
@@ -239,9 +274,9 @@ export function ImportClient() {
       setRemembered({});
       setRememberNotice(null);
       setSettled(false);
-      if (json !== savedJson) {
+      if (source !== savedSource) {
         setSavedProgramId(null);
-        setSavedJson(null);
+        setSavedSource(null);
       }
       if (items.length > 0) {
         setStep("resolve");
@@ -249,12 +284,12 @@ export function ImportClient() {
         setStep("confirm");
       }
     } catch (err) {
-      if (err instanceof ImportError) {
-        setRecoveryReason(err.reason);
-        setParseError(err.message.replace(/\bpasted\b/gi, "provided"));
+      if (err instanceof MarkdownError) {
+        setParseError({ reason: "markdown", line: err.line, message: err.message });
+      } else if (err instanceof ImportError) {
+        setParseError({ reason: err.reason, message: err.message.replace(/\bpasted\b/gi, "provided") });
       } else {
-        setRecoveryReason("syntax");
-        setParseError(err instanceof Error ? err.message : "Parse error");
+        setParseError({ reason: "syntax", message: err instanceof Error ? err.message : "Parse error" });
       }
     } finally {
       setIsValidating(false);
@@ -358,7 +393,7 @@ export function ImportClient() {
       // so the user can walk back and validate again): update that document
       // instead of leaving two for one routine.
       const resolvedProgram =
-        savedProgramId && savedJson === json
+        savedProgramId && savedSource === source
           ? { ...applied, id: savedProgramId }
           : applied;
 
@@ -368,7 +403,7 @@ export function ImportClient() {
       // conflict cost the user the whole import.
       await saveProgram(resolvedProgram);
       setSavedProgramId(resolvedProgram.id);
-      setSavedJson(json);
+      setSavedSource(source);
 
       // Only groups the user explicitly marked. Everything else stays local to
       // this import, which is why an ordinary import performs no alias write
@@ -420,17 +455,17 @@ export function ImportClient() {
   if (step === "paste") {
     return (
       <div>
-        <PageHeader title="Import" description="Paste a routine from your AI chat or choose a JSON file. Review it before saving." />
+        <PageHeader title="Import" description="Paste Markdown or JSON, or choose a routine file. Review it before saving." />
         <div className="panel stack" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="routine-json" className="text-sm font-semibold">Routine JSON</label>
+            <label htmlFor="routine-json" className="text-sm font-semibold">Routine text</label>
             <label htmlFor="routine-file" className="button secondary relative focus-within:outline-2 focus-within:outline-offset-2">
-              <FileUp size={16} aria-hidden /> Choose JSON file
+              <FileUp size={16} aria-hidden /> Choose file
               <input
                 id="routine-file"
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 type="file"
-                accept=".json,application/json"
+                accept=".md,.markdown,.txt,.json,text/markdown,text/plain,application/json"
                 disabled={isValidating}
                 onChange={(event) => void handleFileSelection(event)}
               />
@@ -445,33 +480,44 @@ export function ImportClient() {
           )}
           <textarea
             id="routine-json"
+            ref={editor}
+            autoCapitalize="off"
+            autoCorrect="off"
             spellCheck={false}
             className="input"
-            rows={12}
-            style={{ fontFamily: "var(--font-mono)", fontSize: 13, lineHeight: 1.55, minHeight: 220, resize: "vertical" }}
+            rows={9}
+            style={{ fontFamily: "var(--font-mono)", fontSize: 16, lineHeight: 1.55, minHeight: 220, resize: "vertical" }}
             aria-describedby={parseError ? "routine-json-count routine-json-error" : "routine-json-count"}
             aria-invalid={!!parseError}
-            value={json}
-            placeholder="Paste your routine JSON here…"
+            value={source}
+            placeholder="Paste the complete routine from your chat…"
             onChange={(e) => updateSource(e.target.value)}
             disabled={isReadingFile || isValidating}
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p id="routine-json-count" className="text-xs muted tabular-nums">
-              {json ? json.split("\n").length : 0} {json && !json.includes("\n") ? "line" : "lines"} · {json.length} {json.length === 1 ? "character" : "characters"}
+              {source.trim() && (looksLikeMarkdown(source) ? "Markdown · " : "JSON · ")}
+              {source ? source.split("\n").length : 0} {source && !source.includes("\n") ? "line" : "lines"} · {source.length} {source.length === 1 ? "character" : "characters"}
             </p>
             <button
               type="button"
               className="button"
-              disabled={!json.trim() || isReadingFile || isValidating}
+              disabled={!source.trim() || isReadingFile || isValidating}
               onClick={() => void handleValidate()}
             >
               {isValidating ? "Validating…" : "Validate →"}
             </button>
           </div>
         </div>
-        {parseError && <ImportErrorHelp reason={recoveryReason} message={parseError} />}
-        {!json.trim() && !isReadingFile && (
+        {parseError && <ImportErrorHelp error={parseError} onEdit={line => { if (editor.current) editLine(editor.current, line); }} key={parseError.message} />}
+        {!source.trim() && !isReadingFile && (
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer py-3 font-semibold">See a Markdown example</summary>
+            <pre className="panel mb-3 whitespace-pre-wrap text-xs" style={{ overflowWrap: "anywhere" }}>{MARKDOWN_EXAMPLE}</pre>
+            <button type="button" className="button secondary" onClick={() => updateSource(MARKDOWN_EXAMPLE)}>Try this example</button>
+          </details>
+        )}
+        {!source.trim() && !isReadingFile && (
           <p className="mt-4 flex flex-wrap items-center gap-2 text-sm muted">
             Need a routine?
             <Link to="/prompts" className="inline-flex items-center gap-1.5 min-h-10 font-medium" style={{ color: "var(--accent)" }}>
@@ -513,7 +559,20 @@ export function ImportClient() {
         canonicalId: resolutions[item.path],
       }));
     const savedPreview = applyResolutions(program, selectedResolutions);
-    const savedExercises = getRenderableDays(savedPreview).flatMap((day) => day.sections.flatMap((section) => section.groups.flatMap((group) => group.exercises)));
+    const format = program.import?.rawMarkdown ? "Markdown" : "JSON";
+    const days = getRenderableDays(savedPreview);
+    const missingTargets = new Set<string>();
+    if (format === "Markdown") {
+      for (const day of days) for (const section of day.sections) for (const group of section.groups) {
+        for (const exercise of group.exercises) {
+          if (resolveCountsTowardVolume(exercise, section.type) &&
+              !muscleLabels(exercise.tags.primary).some(muscle => mapMuscleExpanded(muscle).length)) {
+            missingTargets.add(exercise.name);
+          }
+        }
+      }
+    }
+    const savedExercises = days.flatMap((day) => day.sections.flatMap((section) => section.groups.flatMap((group) => group.exercises)));
     const catalogIds = new Set(exerciseCatalog.map((exercise) => exercise.id));
     const resolvedCount = savedExercises.filter((exercise) => exercise.canonicalExerciseId && catalogIds.has(exercise.canonicalExerciseId)).length; // Exact concrete metadata lookup; grouping is intentionally not performed here.
     const libraryCount = savedExercises.filter((exercise) => exercise.canonicalExerciseId && !catalogIds.has(exercise.canonicalExerciseId)).length; // Exact concrete metadata lookup; grouping is intentionally not performed here.
@@ -529,7 +588,7 @@ export function ImportClient() {
         : warning;
     }) ?? [];
 
-    const weekCount = new Set(getRenderableDays(review.program).map((day) => day.weekNumber ?? 1)).size;
+    const weekCount = new Set(days.map((day) => day.weekNumber ?? 1)).size;
     const templateCount = review.program.editing?.templateDays.length ?? review.program.days.length;
 
     return (
@@ -554,6 +613,13 @@ export function ImportClient() {
             </p>
           )}
         </section>
+        {missingTargets.size > 0 && (
+          <details className="panel text-sm">
+            <summary className="cursor-pointer font-semibold">{missingTargets.size} {missingTargets.size === 1 ? "lift needs" : "lifts need"} a primary muscle for analysis</summary>
+            <p className="mt-2">{[...missingTargets].join(", ")}</p>
+            <p className="mt-2 muted">You can still log these lifts. To include their main targets in weekly totals, revise the source and add a field like <code>| primary: chest</code>.</p>
+          </details>
+        )}
         <p className="text-sm muted">Further review is optional. Save program keeps the choices shown here. You can edit the routine later.</p>
         {draft && (
           <ImportReviewEditor
@@ -564,14 +630,14 @@ export function ImportClient() {
           />
         )}
         <details className="panel">
-          <summary className="font-semibold">Original JSON</summary>
-          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs">{draft?.originalJson ?? json}</pre>
+          <summary className="font-semibold">Original {format}</summary>
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs">{draft?.originalSource ?? source}</pre>
           <button type="button" className="button secondary mt-2" onClick={() => {
             setReview(undefined);
             setDraft(undefined);
             setResolutions({});
             setStep("paste");
-          }}>Revise source JSON</button>
+          }}>Revise source {format}</button>
         </details>
         {saveError && (
           <p className="text-sm" style={{ color: "var(--bad, red)" }}>
@@ -661,6 +727,9 @@ function syncResolvedEditingMetadata(program: ImportReview["program"]): ImportRe
     const templateExercise = templateExercises.find((exercise) => exercise.id === binding.templateElementId);
     if (occurrenceExercise?.canonicalExerciseId && templateExercise) {
       templateExercise.canonicalExerciseId = occurrenceExercise.canonicalExerciseId;
+      if (resolved.import?.rawMarkdown && Object.values(templateExercise.tags).every(values => !values.length)) {
+        templateExercise.tags = structuredClone(occurrenceExercise.tags);
+      }
       templateExercise.name = resolvedCodeLabel(templateExercise.name, occurrenceExercise.canonicalExerciseId);
     }
   }

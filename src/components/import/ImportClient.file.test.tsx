@@ -41,7 +41,7 @@ function selectedFile(text: string, name = "routine.json") {
 }
 
 function chooseFile(file?: File) {
-  fireEvent.change(screen.getByLabelText("Choose JSON file"), { target: { files: file ? [file] : [] } });
+  fireEvent.change(screen.getByLabelText("Choose file"), { target: { files: file ? [file] : [] } });
 }
 
 function RouterLocation() {
@@ -59,7 +59,7 @@ describe("ImportClient file input", () => {
   it("offers Prompt Studio only while the import is empty", () => {
     render(<MemoryRouter basename="/trAIner" initialEntries={["/trAIner/import"]}><ImportClient /></MemoryRouter>);
     expect(screen.getByRole("link", { name: /prompt studio/i })).toHaveAttribute("href", "/trAIner/prompts");
-    const editor = screen.getByLabelText("Routine JSON");
+    const editor = screen.getByLabelText("Routine text");
     fireEvent.change(editor, { target: { value: routineText } });
     expect(screen.queryByRole("link", { name: /prompt studio/i })).not.toBeInTheDocument();
     fireEvent.change(editor, { target: { value: "" } });
@@ -68,7 +68,7 @@ describe("ImportClient file input", () => {
 
   it("drops the old file name and file errors as soon as the source is edited", async () => {
     render(<ImportClient />, { wrapper: MemoryRouter });
-    const editor = screen.getByLabelText("Routine JSON");
+    const editor = screen.getByLabelText("Routine text");
     chooseFile(selectedFile(routineText));
     expect(await screen.findByText("Loaded routine.json")).toHaveAttribute("role", "status");
     fireEvent.change(editor, { target: { value: "{}" } });
@@ -84,7 +84,7 @@ describe("ImportClient file input", () => {
     const copy = jest.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("Permission denied"));
     try {
       render(<ImportClient />, { wrapper: MemoryRouter });
-      const editor = screen.getByLabelText("Routine JSON");
+      const editor = screen.getByLabelText("Routine text");
       fireEvent.change(editor, { target: { value: "{" } });
       await user.click(screen.getByRole("button", { name: "Validate →" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(/unclosed structure/);
@@ -113,7 +113,7 @@ describe("ImportClient file input", () => {
     render(<ImportClient />, { wrapper: MemoryRouter });
     chooseFile(selectedFile(routineText));
 
-    const textarea = screen.getByRole("textbox", { name: /routine json/i });
+    const textarea = screen.getByRole("textbox", { name: /routine text/i });
     await waitFor(() => expect(textarea).toHaveValue(routineText));
     expect(await screen.findByRole("status")).toHaveTextContent("routine.json");
     expect(mockSaveProgram).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ describe("ImportClient file input", () => {
 
   it("preserves pasted JSON on cancel, oversize, backup, and read failure", async () => {
     render(<MemoryRouter basename="/trAIner" initialEntries={["/trAIner/import"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><><ImportClient /><RouterLocation /></></MemoryRouter>);
-    const textarea = screen.getByRole("textbox", { name: /routine json/i });
+    const textarea = screen.getByRole("textbox", { name: /routine text/i });
     fireEvent.change(textarea, { target: { value: "keep this draft" } });
 
     chooseFile();
@@ -158,17 +158,17 @@ describe("ImportClient file input", () => {
     const first = { name: "first.json", size: 1, text: jest.fn(() => new Promise<string>((resolve) => { finishFirst = resolve; })) } as unknown as File;
     const second = selectedFile("second text", "second.json");
     render(<ImportClient />, { wrapper: MemoryRouter });
-    const input = screen.getByLabelText("Choose JSON file") as HTMLInputElement;
+    const input = screen.getByLabelText("Choose file") as HTMLInputElement;
 
     chooseFile(first);
     expect(await screen.findByRole("status")).toHaveTextContent(/reading/i);
-    expect(screen.getByRole("textbox", { name: /routine json/i })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: /routine text/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Validate →" })).toBeDisabled();
     expect(input.value).toBe("");
     chooseFile(second);
-    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue("second text"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine text/i })).toHaveValue("second text"));
     finishFirst("first text");
-    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue("second text"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine text/i })).toHaveValue("second text"));
 
     chooseFile(second);
     await waitFor(() => expect(second.text).toHaveBeenCalledTimes(2));
@@ -177,7 +177,7 @@ describe("ImportClient file input", () => {
   it("saves the same prescription from pasted and selected text regardless of filename", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<ImportClient />, { wrapper: MemoryRouter });
-    fireEvent.change(screen.getByLabelText("Routine JSON"), { target: { value: routineText } });
+    fireEvent.change(screen.getByLabelText("Routine text"), { target: { value: routineText } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     expect(await screen.findByRole("heading", { name: "Confirm import" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Save program/ }));
@@ -188,7 +188,7 @@ describe("ImportClient file input", () => {
     mockSaveProgram.mockClear();
     render(<ImportClient />, { wrapper: MemoryRouter });
     chooseFile(selectedFile(routineText, "different-name.json"));
-    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue(routineText));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine text/i })).toHaveValue(routineText));
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     expect(await screen.findByRole("heading", { name: "Confirm import" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Save program/ }));
@@ -228,7 +228,7 @@ describe("ImportClient file input", () => {
   it("clears an old parse error after loading and displays the filename as text", async () => {
     const user = userEvent.setup();
     render(<ImportClient />, { wrapper: MemoryRouter });
-    fireEvent.change(screen.getByRole("textbox", { name: /routine json/i }), { target: { value: "{" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /routine text/i }), { target: { value: "{" } });
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     expect(await screen.findByText(/provided JSON ends/)).toBeInTheDocument();
 
@@ -247,7 +247,7 @@ describe("ImportClient file input", () => {
     });
     render(<ImportClient />, { wrapper: MemoryRouter });
     chooseFile(selectedFile(backSquatJson));
-    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue(backSquatJson));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine text/i })).toHaveValue(backSquatJson));
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.selectOptions(await screen.findByLabelText("Choose version for Back Squat"), "barbell-high-bar-squat");
     await user.click(screen.getByRole("button", { name: /review import/i }));
@@ -272,7 +272,7 @@ describe("ImportClient file input", () => {
     render(<ImportClient />, { wrapper: MemoryRouter });
     const file = selectedFile(routineText);
     chooseFile(file);
-    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine json/i })).toHaveValue(routineText));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /routine text/i })).toHaveValue(routineText));
     await user.click(screen.getByRole("button", { name: "Validate →" }));
     await user.click(screen.getByRole("button", { name: /Save program/ }));
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));

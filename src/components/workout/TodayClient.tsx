@@ -74,7 +74,7 @@ export function TodayClient() {
     },
     {
       label: "Import your routine",
-      description: "Paste the JSON from your chat and review the exercises.",
+      description: "Paste the routine from your chat and review the exercises.",
       action: "Open Import",
       to: "/import",
       done: false,
@@ -124,7 +124,7 @@ export function TodayClient() {
       <section className="onboarding-alternative">
         <h2>Already have a plan?</h2>
         <div className="flex flex-wrap gap-3">
-          <Link to="/import" className="button secondary"><FileInput size={16} aria-hidden />Import JSON</Link>
+          <Link to="/import" className="button secondary"><FileInput size={16} aria-hidden />Import routine</Link>
           <Link to="/programs/new" className="button secondary"><ListPlus size={17} aria-hidden />Build a routine manually</Link>
         </div>
       </section>

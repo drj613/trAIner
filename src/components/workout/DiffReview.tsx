@@ -139,7 +139,7 @@ export function DiffReview({
               )}
               {diff.type === "added" && diff.after && (
                 <div style={{ fontFamily: "var(--font-ui)", fontSize: 12, color: "var(--fg-3)", marginTop: 4 }}>
-                  {[diff.after.sets && `${diff.after.sets}×`, diff.after.reps, diff.after.load].filter(Boolean).join(" ")}
+                  {[diff.after.sets && `${diff.after.sets}×`, diff.after.reps, nextLoad].filter(Boolean).join(" ")}
                 </div>
               )}
             </div>

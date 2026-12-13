@@ -1,3 +1,4 @@
+import { prescriptionLoad } from "@/lib/workout/exerciseSwap";
 import type { ProgramDay, ProgramDocument, WorkoutLogDocument } from "@/lib/programs/types";
 import { toTitleCase } from "@/lib/catalog/normalize";
 
@@ -30,7 +31,7 @@ export function WorkoutView({ program, day, recentLogs = [] }: Props) {
                     <div>
                       <h3 className="font-bold">{toTitleCase(exercise.name)}</h3>
                       <p className="text-sm muted">
-                        {[exercise.sets ? `${exercise.sets} sets` : undefined, exercise.reps, exercise.load, exercise.rest ? `rest ${exercise.rest}` : undefined]
+                        {[exercise.sets ? `${exercise.sets} sets` : undefined, exercise.reps, prescriptionLoad(exercise), exercise.rest ? `rest ${exercise.rest}` : undefined]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>

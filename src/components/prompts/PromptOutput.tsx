@@ -5,6 +5,7 @@ import { markPromptCopied } from "@/lib/workspace/onboarding";
 import { StudioSheet } from "./StudioSheet";
 
 type PromptOutputProps = {
+  format: "Markdown" | "JSON";
   mobileRequirements?: ReactElement;
   prompt: string;
   loading: boolean;
@@ -16,7 +17,7 @@ type PromptOutputProps = {
   coachingOn: boolean;
 };
 
-export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, fieldCount, hasBrief, hasRecap, hasConstraints, coachingOn }: PromptOutputProps) {
+export function PromptOutput({ format, mobileRequirements, prompt, loading, coachCount, fieldCount, hasBrief, hasRecap, hasConstraints, coachingOn }: PromptOutputProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState(false);
@@ -31,7 +32,7 @@ export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, 
     ["Profile fields", String(fieldCount)],
     ["Injuries", hasConstraints ? "Included" : "None"],
     ["Extra coaching", coachingOn ? "On" : "Off"],
-    ["Routine format", "JSON"],
+    ["Routine format", format],
   ];
 
   useEffect(() => {
@@ -74,7 +75,7 @@ export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, 
   const handoff = (
     <div className="studio-handoff">
       <h3>Using your prompt</h3>
-      <p>Paste it into your AI chat. Discuss your routine first, then say <code>GENERATE IT</code> to get the JSON.</p>
+      <p>Paste it into your AI chat. Discuss your routine first, then say <code>GENERATE IT</code> to get the {format} routine.</p>
       <Link to="/import">Go to Import <ArrowRight size={15} aria-hidden /></Link>
     </div>
   );
@@ -90,7 +91,7 @@ export function PromptOutput({ mobileRequirements, prompt, loading, coachCount, 
             trigger={
               <>
                 <FileText size={14} aria-hidden />
-                {loading ? "Loading…" : `${count} chars`} · Routine JSON
+                {loading ? "Loading…" : `${count} chars`} · {format}
                 <ChevronUp size={15} aria-hidden />
               </>
             }

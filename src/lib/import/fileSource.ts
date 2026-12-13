@@ -1,3 +1,4 @@
+import { looksLikeMarkdown } from "./markdown";
 import { parseLooseJson } from "@/lib/import/sanitizeJson";
 
 export const MAX_ROUTINE_FILE_BYTES = 5 * 1024 * 1024;
@@ -20,6 +21,7 @@ export async function readImportFile(file: File): Promise<ImportFileResult> {
   try {
     const contents = await file.text();
     const text = contents.startsWith("\uFEFF") ? contents.slice(1) : contents;
+    if (looksLikeMarkdown(text)) return { kind: "text", text, fileName: file.name };
     const parsed = parseLooseJson(text);
     if (parsed.ok && isWorkspaceBackup(parsed.value)) {
       return { kind: "error", reason: "backup", message: messages.backup };

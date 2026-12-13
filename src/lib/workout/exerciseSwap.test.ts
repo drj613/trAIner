@@ -1,4 +1,4 @@
-import { swapExercise, addExercise } from "./exerciseSwap";
+import { prescriptionLoad, swapExercise, addExercise } from "./exerciseSwap";
 import type { ProgramDay } from "@/lib/programs/types";
 import type { ExerciseCatalogItem } from "@/lib/catalog/exercises";
 
@@ -215,4 +215,12 @@ describe("addExercise", () => {
     const result = addExercise(day2, "sec-1", catalogItem);
     expect(result.sections[1].groups).toHaveLength(0);
   });
+});
+
+it("labels numeric weights exactly once and keeps effort and bodyweight cues intact", () => {
+  expect(prescriptionLoad({ load: "62.5", unit: "kg" })).toBe("62.5 kg");
+  expect(prescriptionLoad({ load: "+10", unit: "lb" })).toBe("+10 lb");
+  expect(prescriptionLoad({ load: "80 kg", unit: "kg" })).toBe("80 kg");
+  expect(prescriptionLoad({ load: "BW", unit: "lb" })).toBe("BW");
+  expect(prescriptionLoad({ load: "RPE 8" })).toBe("RPE 8");
 });

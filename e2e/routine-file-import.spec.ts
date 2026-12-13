@@ -62,12 +62,12 @@ async function continueImportReview(page: Page) {
 }
 
 async function uploadAndReview(page: Page, filename: string, contents: string) {
-  await page.getByLabel("Choose JSON file").setInputFiles({
+  await page.getByLabel("Choose file").setInputFiles({
     name: filename,
     mimeType: "application/json",
     buffer: Buffer.from(contents),
   });
-  await expect(page.getByLabel("Routine JSON")).toHaveValue(contents);
+  await expect(page.getByLabel("Routine text")).toHaveValue(contents);
   await expect(page.getByRole("status")).toHaveText(`Loaded ${filename}`);
   await page.getByRole("button", { name: /validate/i }).click();
   await chooseImportVersions(page);
@@ -112,9 +112,9 @@ test("backup file guidance preserves the current import and stored routines and 
   expect(before.logs).toBeGreaterThan(0);
 
   await page.goto("import");
-  await page.getByLabel("Routine JSON").fill("keep this current draft");
+  await page.getByLabel("Routine text").fill("keep this current draft");
   const backup = JSON.stringify({ programs: [{ title: "Must Not Restore" }], logs: [{ id: "backup-log" }] });
-  await page.getByLabel("Choose JSON file").setInputFiles({
+  await page.getByLabel("Choose file").setInputFiles({
     name: "workspace-backup.json",
     mimeType: "application/json",
     buffer: Buffer.from(backup),
@@ -122,7 +122,7 @@ test("backup file guidance preserves the current import and stored routines and 
 
   await expect(page.getByRole("alert")).toContainText("This is a workspace backup. Restore it in Settings.");
   await expect(page.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/trAIner/settings");
-  await expect(page.getByLabel("Routine JSON")).toHaveValue("keep this current draft");
+  await expect(page.getByLabel("Routine text")).toHaveValue("keep this current draft");
   expect(await readStoreCounts(page)).toEqual(before);
 
   await page.goto("programs");

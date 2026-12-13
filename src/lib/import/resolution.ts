@@ -14,6 +14,7 @@ import { prepareImportName } from "@/lib/catalog/identity";
 import { oecCodeInput, resolvedCodeLabel } from "@/lib/catalog/oec";
 import { normalizeExerciseName } from "@/lib/catalog/normalize";
 import { disambiguationsByNormalizedName } from "@/lib/catalog/registries";
+import { lookupCatalogExercise } from "@/lib/analysis/muscles";
 
 export const CUSTOM_ID = "__custom__";
 
@@ -504,7 +505,11 @@ export function applyResolutionsWithStats(
         const id = resMap.get(p);
         if (id && id !== CUSTOM_ID) {
           recordPatch(p);
-          return { ...ex, name: resolvedCodeLabel(ex.name, id), canonicalExerciseId: id };
+          const resolved = { ...ex, name: resolvedCodeLabel(ex.name, id), canonicalExerciseId: id };
+          if (program.import?.rawMarkdown && Object.values(ex.tags).every(values => !values.length)) {
+            resolved.tags = { ...ex.tags, ...lookupCatalogExercise(resolved)?.muscles };
+          }
+          return resolved;
         }
         return ex; // matched the guard but no usable resolution; stop
       }

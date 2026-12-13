@@ -8,6 +8,7 @@ import type { AliasDocument, ID, ImportWarning, ProfileDocument, ProgramDay, Pro
 import { emptyTags } from "@/lib/programs/types";
 import { normalizePrescription, validateProgram } from "@/lib/programs/validation";
 import { deriveEditingMetadata } from "@/lib/programs/editMetadata";
+import { looksLikeMarkdown, parseMarkdownRoutine } from "./markdown";
 import { parseLooseJson, type RecoveryReason } from "@/lib/import/sanitizeJson";
 import { baseExercisePath, overrideExercisePath } from "@/lib/import/paths";
 import { diagnoseImportOverrides } from "@/lib/programs/overrideDiagnostics";
@@ -47,6 +48,7 @@ type MatchInputs = {
   userExercises: readonly UserExerciseDocument[];
   matchContext?: MatchExerciseContext;
   editingDay?: ProgramDay;
+  markdownSource?: string;
 };
 
 function runMatch(name: string, inputs: MatchInputs, source: ImportPayload): MatchResult {
@@ -170,6 +172,16 @@ export type ImportReview = {
   warnings: ImportWarning[];
 };
 
+export function parseRoutine(
+  input: string, profileSnapshot?: ProfileDocument, aliases: AliasDocument[] = [],
+  userExercises: UserExerciseDocument[] = [], matchContext?: MatchExerciseContext,
+): ImportReview {
+  if (!looksLikeMarkdown(input)) return parseProgramJson(input, profileSnapshot, aliases, userExercises, matchContext);
+  return buildProgram(parseMarkdownRoutine(input), profileSnapshot, {
+    aliases, userExercises, matchContext, markdownSource: input,
+  });
+}
+
 export function parseProgramJson(input: string, profileSnapshot?: ProfileDocument, aliases: AliasDocument[] = [], userExercises: UserExerciseDocument[] = [], matchContext?: MatchExerciseContext): ImportReview {
   const result = parseLooseJson(input);
   if (!result.ok) {
@@ -188,7 +200,11 @@ export function parseProgramJson(input: string, profileSnapshot?: ProfileDocumen
 }
 
 export function normalizePayload(payload: ImportPayload, profileSnapshot?: ProfileDocument, aliases: readonly IdentityAlias[] = [], userExercises: readonly UserExerciseDocument[] = [], matchContext?: MatchExerciseContext, editingDay?: ProgramDay): ImportReview {
-  const matchInputs: MatchInputs = { aliases, userExercises, matchContext, editingDay };
+  return buildProgram(payload, profileSnapshot, { aliases, userExercises, matchContext, editingDay });
+}
+
+function buildProgram(payload: ImportPayload, profileSnapshot: ProfileDocument | undefined, matchInputs: MatchInputs): ImportReview {
+  const { markdownSource } = matchInputs;
   const warnings: ImportWarning[] = [];
   diagnoseDiscardedContent(payload, warnings);
   const now = new Date().toISOString();
@@ -234,6 +250,7 @@ export function normalizePayload(payload: ImportPayload, profileSnapshot?: Profi
     overrides,
     import: {
       rawJson: payload,
+      ...(markdownSource !== undefined ? { rawMarkdown: markdownSource } : {}),
       warnings
     },
     profileSnapshot,
@@ -681,7 +698,7 @@ function normalizeExercise(exercise: ImportPayload, path: string, warnings: Impo
         incidental: stringArray(exercise.tags.incidental),
         modifiers: stringArray(exercise.tags.modifiers)
       }
-    : emptyTags();
+    : matchInputs.markdownSource && match.kind === "matched" ? { ...emptyTags(), ...match.item.muscles } : emptyTags();
 
   if (match.kind !== "matched") {
     warnings.push({
@@ -787,6 +804,12 @@ function parseVariants(
     const hasName = fields.name !== undefined;
     if (fields.name !== undefined) {
       const match = runMatch(fields.name, matchInputs, entry);
+      if (matchInputs.markdownSource) {
+        // A swap cannot silently inherit the prior setup's load or muscles.
+        fields.tags ??= { ...emptyTags(), ...(match.kind === "matched" ? match.item.muscles : {}) };
+        fields.load = load;
+        if (!Object.hasOwn(entry, "unit")) fields.unit = undefined;
+      }
       if (match.kind === "matched") {
         canonicalExerciseId = match.item.id;
         fields.name = displayName(fields.name, match);

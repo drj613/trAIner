@@ -6,7 +6,7 @@ import { useIsIrisMobile } from "@/components/app/ThemeProvider";
 import { PageHeader } from "@/components/app/PageHeader";
 import { useLocalData } from "@/components/app/LocalDataProvider";
 import { buildProfileFieldsBlock, buildConstraintsFieldsBlock, PROFILE_FIELDS } from "@/lib/prompts/profileFields";
-import { buildRequiredContract, buildCoachingBlock, buildPersonaSynthesis, assemblePrompt } from "@/lib/prompts/builder";
+import { buildRequiredContract, buildMarkdownInstructions, buildCoachingBlock, buildPersonaSynthesis, assemblePrompt } from "@/lib/prompts/builder";
 import { DEFAULT_PERSONAS } from "@/lib/prompts/personas";
 import { usePromptDraft } from "./PromptDraft";
 import { CoachPicker } from "./CoachPicker";
@@ -18,13 +18,14 @@ import { TrainingRecapPicker } from "./TrainingRecapPicker";
 import { CoachCard, ProfileCard, StudioSheet } from "./StudioSheet";
 import "./studio.css";
 
-const contract = buildRequiredContract();
-const coaching = buildCoachingBlock();
+const formats = { markdown: buildMarkdownInstructions(), json: buildRequiredContract() };
 
 export function PromptBuilderClient() {
   const { profile, loading } = useLocalData();
   const { draft, update, reset, load } = usePromptDraft();
-  const { selectedIds, editedBlocks, fieldOn, coachingOn, brief, injuries } = draft;
+  const { selectedIds, editedBlocks, fieldOn, coachingOn, brief, injuries, routineFormat } = draft;
+  const contract = formats[routineFormat];
+  const coaching = buildCoachingBlock(routineFormat);
   const presets = useRef<HTMLElement>(null);
   const mobile = useIsIrisMobile();
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
@@ -69,6 +70,7 @@ export function PromptBuilderClient() {
         editedBlocks={editedBlocks}
         fieldOn={fieldOn}
         coachingOn={coachingOn}
+        routineFormat={routineFormat}
         onLoad={(preset) => {
           load(preset);
           setEditorVersion((version) => version + 1);
@@ -79,13 +81,23 @@ export function PromptBuilderClient() {
   const requirements = (
     <section aria-label="Output requirements" className="panel studio-panel">
       <div className="studio-heading">
-        <h2><Braces />Routine JSON contract</h2>
-        <span>Always included</span>
+        <h2><Braces />Routine format</h2>
       </div>
-      <p className="studio-caption">Defines the import format, repeating weeks, exercise groups and set counts. New routines can span up to eight weeks.</p>
+      <div className="studio-format" role="group" aria-label="Routine format">
+        {(["markdown", "json"] as const).map(format => (
+          <button key={format} type="button" aria-pressed={routineFormat === format}
+            onClick={() => update({ routineFormat: format })}>
+            {format === "markdown" ? "Markdown" : "JSON"}
+          </button>
+        ))}
+      </div>
+      <p className="studio-caption">{routineFormat === "markdown"
+        ? "A readable plan with one exercise per line. Copy the complete block into Import."
+        : "The original structured format with detailed exercise fields and setup references."}</p>
       <details className="studio-details">
         <summary>Read the output requirements</summary>
-        <PromptDetails text={contract} paragraphLabels={["Generation trigger", "Response format", "Weeks and weekly changes", "Groups and set counts", "Exercise fields and volume", "Variants and progression", "Using the example"]} />
+        {routineFormat === "markdown" ? <PromptDetails text={contract} paragraphLabels={["Generation trigger", "Schedule and groups", "Exercise fields", "Weekly changes", "Example"]} />
+          : <PromptDetails text={contract} paragraphLabels={["Generation trigger", "Response format", "Weeks and weekly changes", "Groups and set counts", "Exercise fields and volume", "Variants and progression", "Exercise setup", "Using the example"]} />}
       </details>
     </section>
   );
@@ -172,6 +184,7 @@ export function PromptBuilderClient() {
         <div className="studio-side">
           <PromptOutput
             prompt={prompt}
+            format={routineFormat === "markdown" ? "Markdown" : "JSON"}
             loading={loading}
             coachCount={selected.length}
             fieldCount={included.length}

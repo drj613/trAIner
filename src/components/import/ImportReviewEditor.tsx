@@ -1,3 +1,4 @@
+import { prescriptionLoad } from "@/lib/workout/exerciseSwap";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { emptyTags, type ImportWarning, type ProgramDay, type ProgramDocument, type ProgramExercise, type ProgramGroup } from "@/lib/programs/types";
 import { getRenderableDays } from "@/lib/programs/overrides";
@@ -189,7 +190,9 @@ export function ImportReviewEditor({ program, warnings, corrections, onChange }:
                     <span>{exercise.name}</span>
                     <SetupLabel exercise={exercise} />
                   </div>
-                  <span className="text-xs muted">{exercise.sets ?? 3} sets × {exercise.reps ?? "reps unspecified"}</span>
+                  <span className="text-xs muted" style={{ overflowWrap: "anywhere" }}>
+                    {[`${exercise.sets ?? 3} sets × ${exercise.reps ?? "reps unspecified"}`, prescriptionLoad(exercise)].filter(Boolean).join(" · ")}
+                  </span>
                 </li>)}
               </ul>
             </details>

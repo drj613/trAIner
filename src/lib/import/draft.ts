@@ -6,7 +6,7 @@ import type { ProgramDocument } from "@/lib/programs/types";
 const correctionCode = (code?: string) => Boolean(code && (code.endsWith("-coerced") || code.endsWith("-defaulted")));
 
 export type ImportDraft = {
-  originalJson: string;
+  originalSource: string;
   program: ProgramDocument;
   correctionHistory: ProgramDiagnostic[];
   currentWarnings: ProgramDiagnostic[];
@@ -14,11 +14,11 @@ export type ImportDraft = {
   revision: number;
 };
 
-export function createImportDraft(review: ImportReview, originalJson: string): ImportDraft {
+export function createImportDraft(review: ImportReview, originalSource: string): ImportDraft {
   const sourceWarnings = review.warnings as ProgramDiagnostic[];
   const correctionHistory = sourceWarnings.filter((warning) => correctionCode(warning.code));
   return {
-    originalJson,
+    originalSource,
     program: structuredClone(review.program),
     correctionHistory,
     sourceWarnings,

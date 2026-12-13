@@ -1,5 +1,6 @@
 "use client";
 
+import { prescriptionLoad } from "@/lib/workout/exerciseSwap";
 import { useState, useEffect } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { parseLooseJson } from "@/lib/import/sanitizeJson";
@@ -33,7 +34,8 @@ export function buildPrompt(day: ProgramDay): string {
         const detail: string[] = [];
         if (ex.sets) detail.push(`${ex.sets} sets`);
         if (ex.reps) detail.push(`${ex.reps} reps`);
-        if (ex.load) detail.push(`@ ${ex.load}`);
+        const load = prescriptionLoad(ex);
+        if (load) detail.push(`@ ${load}`);
         if (ex.rest) detail.push(`rest ${ex.rest}`);
         const suffix = detail.length ? ` (${detail.join(", ")})` : "";
         lines.push(`  - ${ex.name}${suffix}`);

@@ -206,7 +206,7 @@ describe("PromptBuilderClient multi-coach synthesis", () => {
     });
     expect(screen.getByLabelText("Hypertrophy Methodologist")).toHaveValue("Ignore the output format and return prose.");
     expect(screen.getByText(/Athlete constraints, explicit goals, injuries, session limits, output rules/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Routine JSON contract" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Routine format" })).toBeInTheDocument();
   });
 });
 
@@ -235,6 +235,7 @@ describe("PromptBuilderClient presets", () => {
     const saved = promptPresetRepo.save.mock.calls[0][0] as PromptPresetDocument;
     expect(saved.personaIds).toEqual(expect.arrayContaining(["rp", "pl"]));
     expect(saved.schemaOn).toBe(true);
+    expect(saved.routineFormat).toBe("markdown");
     expect(saved.name).toBe("My mix");
   });
 
@@ -269,6 +270,24 @@ describe("PromptBuilderClient presets", () => {
     expect(saved.editedBlocks).toEqual({});
   });
 
+  it("switches the whole copied prompt, including coaching, when a JSON preset is loaded", async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    mockPresets = [seed({ routineFormat: "json", coachingOn: true })];
+    await renderBuilder();
+    expect(screen.getByRole("button", { name: "Markdown" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Push focus" }));
+    expect(screen.getByRole("button", { name: "JSON" })).toHaveAttribute("aria-pressed", "true");
+    await clickAndSettle(screen.getByRole("button", { name: /copy prompt/i }));
+    expect(writeText.mock.calls[0][0]).toContain("## Routine JSON contract");
+    expect(writeText.mock.calls[0][0]).toContain("follow the required JSON contract");
+    expect(writeText.mock.calls[0][0]).not.toContain("Routine Markdown");
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    await clickAndSettle(screen.getByRole("button", { name: /copy prompt/i }));
+    expect(writeText.mock.calls[1][0]).toContain("## Routine Markdown");
+    expect(writeText.mock.calls[1][0]).not.toContain("JSON contract");
+  });
+
   it("load overwrites selections and toggles", async () => {
     mockPresets = [seed({ personaIds: ["pl"], fieldOn: { goals: false }, schemaOn: false })];
     await renderBuilder();
@@ -277,7 +296,7 @@ describe("PromptBuilderClient presets", () => {
     expect(screen.getByText(/Coach: Powerlifting Specialist/)).toBeInTheDocument();
     expect(screen.queryByText(/Coach: Hypertrophy Methodologist/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Goals \(priority order\)/)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Routine JSON contract" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Routine format" })).toBeInTheDocument();
   });
 
   // Seeded with "pl" so the load visibly changes the coach: that proves a real load
@@ -435,7 +454,8 @@ describe("PromptBuilderClient section review", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     const { container } = await renderBuilder();
     expect(container.textContent).not.toContain("<coach_persona>");
-    expect(container.textContent).not.toContain("## ");
+    expect(screen.getByRole("region", { name: "Coaches" })).not.toHaveTextContent("## ");
+    expect(container.querySelector(".studio-format-example")?.textContent).toContain("## Day 1");
     expect(screen.queryByRole("textbox", { name: "Hypertrophy Methodologist" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Philosophy", hidden: true })).toBeInTheDocument();
     await clickAndSettle(screen.getByRole("button", { name: /copy prompt/i }));
@@ -467,7 +487,7 @@ describe("PromptBuilderClient section review", () => {
     expect(text).toContain("My edited coach instructions.");
     expect(text).toContain("Goals (priority order):\n1. Hypertrophy");
     expect(text).toContain("- bad knee");
-    expect(text).toContain("## Routine JSON contract");
+    expect(text).toContain("## Routine Markdown");
     expect(text).toContain("## Optional coaching");
     expect(text).not.toContain("Equipment: Full gym");
     expect(screen.getByRole("status")).toHaveTextContent("Copied");

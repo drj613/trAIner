@@ -1,4 +1,33 @@
 import type { RecoveryReason } from "@/lib/import/sanitizeJson";
+import type { RoutineFormat } from "@/lib/programs/types";
+
+export const MARKDOWN_EXAMPLE = `# Upper body — 4 weeks
+## Day 1 — Push and pull
+### Warm-up
+- Band Pull Apart | 2x12
+### Strength
+- Barbell Bench Press | 4x6 | 185 lb | 3 min | primary: chest | secondary: triceps, front delts
+  - Week 4 | 2x6 | 145 lb
+### Superset
+A1. Barbell Curl | 3x8-12 | primary: biceps
+A2. Face Pull | 3x12 | primary: rear delts
+Rest: 60s
+## Progression
+- Main lifts | Add weight when all sets reach the top of the rep range.`;
+
+export function buildMarkdownInstructions(error?: string): string {
+  return [
+    "## Routine Markdown",
+    error
+      ? `The importer reported “${error}” Correct the format of the routine you just sent. Keep the exercises, weeks, prescriptions, units and targets intact. Return the complete corrected routine now in one fenced markdown block.`
+      : "Discuss the plan first. Only when the athlete types `GENERATE IT` (all caps), reply with one fenced markdown block containing the complete routine. Return to coaching afterwards. Remind them to send GENERATE IT when ready.",
+    "Follow the example below. Give 1–8 weeks and one repeating week of numbered days. Use ### Warm-up, Strength, Hypertrophy, Accessory, Conditioning, Mobility or Cooldown. Start a Superset, Circuit or Giant-set with its own ### heading. Start a new section to end the group. Match set counts within supersets, including changes.",
+    "One lift per line. Give a specific name with equipment, sets x reps or duration, then optional load with lb or kg, rest, tempo: and notes: fields separated by |. Never invent codes. For working lifts list primary: muscles and useful secondary: or incidental: muscles, comma-separated. Mark warm-ups or drills among working sets with | practice. Mark working sets in a warm-up with | work.",
+    "Put changes under the affected lift, e.g. - Weeks 3, 4 | 2x8. For a substitution add swap: followed by the new lift name, its load and muscle targets. For a different day structure end with ## Week 4 — Deload and ### Replace day 1 — Title followed by the full replacement sections. Give progression by movement class.",
+    "Example only. Replace the exercises, numbers and schedule to fit the athlete.",
+    "```markdown\n" + MARKDOWN_EXAMPLE + "\n```",
+  ].join("\n\n");
+}
 
 export function buildRequiredContract(): string {
   const example = {
@@ -42,7 +71,7 @@ export function buildSchemaBlock(): string {
   return buildRequiredContract();
 }
 
-export function buildCoachingBlock(): string {
+export function buildCoachingBlock(format: RoutineFormat = "json"): string {
   return [
     "## Optional coaching",
     "Default to conversational coaching. Ask focused questions when goals, experience, equipment, schedule, injuries, or preferences are unclear. Explain choices and tradeoffs in plain language; do not turn every answer into a program.",
@@ -51,7 +80,9 @@ export function buildCoachingBlock(): string {
     "Progress gradually. Prefer adding reps within a range before adding load when that fits the lift; increase load in small steps while keeping technique and effort appropriate. State what counts as a successful progression and what to do when targets are missed.",
     "Use deloads when fatigue, performance, or the planned block calls for them. Reduce stress deliberately, usually by reducing sets, load, or both, while keeping movement practice. Explain the reason and how normal training resumes.",
     "Before presenting a routine, self-audit it for schedule fit, progression, recovery, muscle coverage, equipment, injury constraints, realistic session length, and internal consistency. Check that every superset has equal effective set counts, that volume roles are accurate, and that weekly changes match their intended weeks.",
-    "When the athlete types GENERATE IT, follow the required JSON contract exactly. Keep coaching discussion outside the JSON and never put comments or markdown fences inside it.",
+    format === "markdown"
+      ? "When the athlete types GENERATE IT, follow the routine Markdown example. Put cues in notes fields and leave discussion outside the final routine."
+      : "When the athlete types GENERATE IT, follow the required JSON contract exactly. Keep coaching discussion outside the JSON and never put comments or markdown fences inside it.",
   ].join("\n\n");
 }
 

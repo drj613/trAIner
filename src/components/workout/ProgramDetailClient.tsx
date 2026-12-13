@@ -1,4 +1,5 @@
 "use client";
+import { prescriptionLoad } from "@/lib/workout/exerciseSwap";
 import { ProgressScreenStyles } from "../analysis/ProgressScreenStyles";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -134,7 +135,7 @@ function ExerciseRowReadOnly({
   const prescription = [
     exercise.sets ? `${exercise.sets}×` : "",
     exercise.reps ?? "",
-    exercise.load ?? "",
+    prescriptionLoad(exercise),
   ].filter(Boolean).join(" ");
 
   return (
@@ -326,6 +327,7 @@ export function ProgramDetailClient({ id }: { id: string }) {
     : undefined;
   const nextWeek = weeks.findIndex((week) => week.days.some((day) => day.id === nextDay?.id));
   const activeWeek = Math.max(0, Math.min(weeks.length - 1, selectedWeek ?? Math.max(0, nextWeek)));
+  const trainingDays = weeks[activeWeek]?.days.filter(day => day.sections.length > 0).length ?? 0;
   const status = program ? programStatus(program) : "draft";
 
   // Pointer drag for week pager
@@ -446,7 +448,7 @@ export function ProgramDetailClient({ id }: { id: string }) {
               <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 8 }}>
                 <span style={{ fontSize: 14, fontWeight: 600 }}>Week {weeks[activeWeek].weekNumber}</span>
                 <span style={{ fontSize: 12, color: "var(--fg-3)" }}>
-                  {weeks[activeWeek].days.filter((d) => d.sections.length > 0).length} training days
+                  {trainingDays} training {trainingDays === 1 ? "day" : "days"}
                 </span>
               </div>
               {weeks[activeWeek].days.map((day) => (
