@@ -1,4 +1,5 @@
 import { exerciseCatalog, type ExerciseCatalogItem } from "@/lib/catalog/exercises";
+import { oecForItem } from "@/lib/catalog/oec";
 import type { ProgramExercise } from "@/lib/programs/types";
 import type { MuscleGroup } from "./types";
 import { DEFAULT_SETS } from "./thresholds";
@@ -8,6 +9,7 @@ const CATALOG_TO_CANONICAL: Record<string, MuscleGroup> = {
   "upper chest":          "chest",
   "pectorals":            "chest",
   "lats":                 "lats",
+  "back":                 "upper_back",
   "middle back":          "upper_back",
   "mid back":             "upper_back",
   "upper back":           "upper_back",
@@ -15,6 +17,7 @@ const CATALOG_TO_CANONICAL: Record<string, MuscleGroup> = {
   "rhomboids":            "upper_back",
   "spinal erectors":      "lower_back",
   "erectors":             "lower_back",
+  "back extensors":       "lower_back",
   "hip abductors":        "abductors",
   "hip adductors":        "adductors",
   "lower back":           "lower_back",
@@ -26,25 +29,40 @@ const CATALOG_TO_CANONICAL: Record<string, MuscleGroup> = {
   "brachialis":           "biceps",
   "triceps":              "triceps",
   "forearms":             "forearms",
+  "wrists":               "forearms",
+  "wrist flexors":        "forearms",
+  "wrist extensors":      "forearms",
+  "grip muscles":         "forearms",
+  "hands":                "forearms",
   "quadriceps":           "quads",
   "quads":                "quads",
   "hamstrings":           "hamstrings",
   "glutes":               "glutes",
   "glute medius":         "glutes",
   "hips":                 "glutes",
+  "hip rotators":         "glutes",
   "calves":               "calves",
   "soleus":               "calves",
+  "shins":                "calves",
   "abdominals":           "core",
+  "rectus abdominis":     "core",
+  "lower abs":            "core",
   "abs":                  "core",
   "core":                 "core",
   "obliques":             "core",
   "hip flexors":          "core",
   "adductors":            "adductors",
+  "groin":                "adductors",
+  "inner thighs":         "adductors",
   "abductors":            "abductors",
   "rotator cuff":         "rotator_cuff",
   "scapular stabilizers": "rotator_cuff",
+  "shoulder stabilizers": "rotator_cuff",
   "serratus anterior":    "upper_back",
   "neck":                 "neck",
+  "sternocleidomastoid":  "neck",
+  "neck stabilizers":     "neck",
+  "neck flexors":         "neck",
 };
 
 const catalogIndex = new Map<string, ExerciseCatalogItem>(
@@ -91,6 +109,27 @@ export function lookupCatalogExercise(exercise: ProgramExercise): ExerciseCatalo
     return catalogIndex.get(exercise.canonicalExerciseId); // Exact concrete metadata lookup; grouping is intentionally not performed here.
   }
   return undefined;
+}
+
+/**
+ * Returns the catalog record's muscles, falling back to a sibling version in
+ * the same OEC group when the matched record lacks recognized primary muscles.
+ */
+export function resolveCatalogMuscles(
+  item: ExerciseCatalogItem,
+  catalogById: ReadonlyMap<string, ExerciseCatalogItem> = catalogIndex,
+): ExerciseCatalogItem["muscles"] {
+  const hasMappedPrimary = (candidate: ExerciseCatalogItem) =>
+    candidate.muscles.primary.some((label) => mapMuscleExpanded(label).length > 0);
+  if (hasMappedPrimary(item)) return item.muscles;
+  const oec = oecForItem(item);
+  if (!oec) return item.muscles;
+  for (const siblingId of oec.versionIds) {
+    if (siblingId === item.id) continue;
+    const sibling = catalogById.get(siblingId);
+    if (sibling && hasMappedPrimary(sibling)) return sibling.muscles;
+  }
+  return item.muscles;
 }
 
 export function getEffectiveSets(exercise: ProgramExercise): number {

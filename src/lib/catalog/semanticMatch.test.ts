@@ -1,6 +1,7 @@
 import { exerciseCatalog } from "./exercises";
 import { makeIdentityContext } from "./identity.testFixtures";
 import { matchExercise } from "./match";
+import { oecForItem } from "./oec";
 import { parseRoutine } from "@/lib/import/parser";
 
 describe("semantic exercise matching", () => {
@@ -18,6 +19,7 @@ describe("semantic exercise matching", () => {
     ["Band External Rotation", "external-rotation-with-band"],
     ["Resistance Band External Rotation", "external-rotation-with-band"],
     ["Conventional Barbell Deadlift", "barbell-deadlift"],
+    ["Conventional Deadlift", "barbell-deadlift"],
     ["Seated Machine Leg Curl", "seated-leg-curl"],
     ["Seated Machine Hip Abduction", "seated-hip-abduction"],
     ["Seated Hip Abduction Machine", "seated-hip-abduction"],
@@ -31,6 +33,40 @@ describe("semantic exercise matching", () => {
     ["Bodyweight Single-Leg Glute Bridge", "single-leg-glute-bridge"],
     ["Bodyweight Bird Dog", "bird-dog"],
     ["Dumbbell Suitcase Carry", "suitcase-carry"],
+    // Compound words, gym abbreviations, multi-equipment, lever->machine, and conditioning staples
+    ["Lat Pulldown", "lat-pull-down"],
+    ["Straight-Arm Cable Pull-Down", "straight-arm-pulldown-cable"],
+    ["EZ-Bar Skull Crusher", "ez-bar-skullcrusher"],
+    ["Dumbbell Skullcrushers", "dumbbell-skullcrusher"],
+    ["GHR", "glute-ham-raise"],
+    ["Hex Bar Deadlift", "trap-bar-deadlift"],
+    ["Stiff-Leg Deadlift", "stiff-legged-deadlifts"],
+    ["45-Degree Leg Press", "sled-45-leg-press"],
+    ["Underhand Lat Pulldown", "supinated-grip-lat-pulldown"],
+    ["Reverse-Grip Lat Pulldown", "supinated-grip-lat-pulldown"],
+    ["Dumbbell Bulgarian Split Squat", "bulgarian-split-squat"],
+    ["DB Bulgarian Split Squat", "bulgarian-split-squat"],
+    ["Pec Deck Fly", "pec-deck"],
+    ["Ab Wheel Rollout", "ab-wheel"],
+    ["Machine Incline Chest Press", "lever-incline-chest-press"],
+    ["Machine High Row", "lever-high-row"],
+    ["Ski Erg", "ski-ergometer"],
+    ["Concept2 SkiErg", "ski-ergometer"],
+    ["Rower", "rowing-machine"],
+    ["Concept2 Rower", "rowing-machine"],
+    ["Assault Bike", "assault-bike-sprint"],
+    ["Echo Bike", "assault-bike-sprint"],
+    ["Med Ball Slam", "slam-medicine-ball"],
+    ["Wall Ball", "wall-balls"],
+    ["Broad Jump", "standing-long-jump"],
+    ["Dead Hang", "deadhang"],
+    ["Cat-Cow", "hands-and-knees-segmental-cat-cow"],
+    ["Treadmill Incline Walk", "walking-on-incline-treadmill"],
+    ["Two-Hand Kettlebell Swing", "2-handed-kettlebell-swing"],
+    ["Preacher Curl with 2-Second Eccentric", "preacher-curl"],
+    ["Flat Bench", "barbell-bench-press"],
+    ["Chest-Supported Row", "chest-supported-dumbbell-row"],
+    ["Cable Hammer Curl", "hammer-curl-cable-with-rope"],
   ])("semantically matches %s to %s", (name, expectedId) => {
     const result = matchExercise(name);
     expect(result).toMatchObject({
@@ -39,12 +75,19 @@ describe("semantic exercise matching", () => {
     });
   });
 
-  it("keeps Barbell Romanian Deadlift on the catalog record with glute/hamstring muscles", () => {
+  it("keeps Barbell Romanian Deadlift on the catalog record with glute/hamstring muscles and readable name", () => {
     const result = matchExercise("Barbell Romanian Deadlift");
     expect(result.kind).toBe("matched");
     if (result.kind !== "matched") return;
     expect(result.item.muscles.primary).toEqual(expect.arrayContaining(["glutes", "hamstrings"]));
-    expect(result.oec?.canonicalName).toBe("Barbell Romanian Deadlift (RDL)");
+    expect(oecForItem(result.item)?.canonicalName).toBe("Barbell Romanian Deadlift (RDL)");
+    // Preserves the athlete's wording on Markdown import so re-import doesn't flip to lats.
+    const { program, warnings } = parseRoutine("# T\n## Day 1 — Hinge\n### Strength\n- Barbell Romanian Deadlift | 3x8");
+    expect(warnings).toEqual([]);
+    const ex = program.days[0].sections[0].groups[0].exercises[0];
+    expect(ex.name).toBe("Barbell Romanian Deadlift");
+    expect(ex.canonicalExerciseId).toBe("romanian-deadlift-barbell");
+    expect(ex.tags.primary).toEqual(expect.arrayContaining(["glutes", "hamstrings"]));
   });
 
   it.each([
@@ -52,7 +95,9 @@ describe("semantic exercise matching", () => {
     "Barbell Back Squat",
     "Squat",
     "Squats",
+    "squats",
     "Row",
+    "row",
     "Lateral Raise",
     "Lateral Raises",
     "Split Squat",
@@ -77,9 +122,26 @@ describe("semantic exercise matching", () => {
     "Barbell Bulgarian Split Squat",
     "Standing Lateral Raise",
     "Paused Back Squat",
+    "Paused Barbell Squat",
+    "Pronated Dumbbell Curl",
+    "Pronated Alternate Hammer Curl",
+    "Standing Floor Press",
+    "Standing Ball Leg Curl",
     "Machine Hip Thrust or Barbell Hip Thrust",
-  ])("does not falsely auto-match distinct or absent lift %s", (name) => {
+  ])("does not falsely auto-match distinct, conflicting, or absent lift %s", (name) => {
     expect(matchExercise(name).kind).toBe("unmatched");
+  });
+
+  it("deduplicates unmatched suggestions by OEC preferred group", () => {
+    const result = matchExercise("Smith Machine Overhead Press");
+    expect(result.kind).toBe("unmatched");
+    if (result.kind !== "unmatched") return;
+    const byId = new Map(exerciseCatalog.map((item) => [item.id, item]));
+    const groups = result.suggestions.map((s) => {
+      const item = byId.get(s.exerciseId)!;
+      return oecForItem(item)?.preferredId ?? item.id;
+    });
+    expect(new Set(groups).size).toBe(groups.length);
   });
 
   it("still lets saved user aliases, custom exercises, and overrides win over semantic matches", () => {
@@ -119,6 +181,26 @@ describe("semantic exercise matching", () => {
     expect(overridden).not.toHaveProperty("oec");
   });
 
+  it("falls back to OEC sibling muscles when preferred catalog record has empty primary muscles", () => {
+    const source = `# Upper — 4 weeks
+## Day 1 — Press & Carry
+### Strength
+- Seated Shoulder Press – Barbell | 3x8
+- Incline Dumbbell Row | 3x10
+- Dumbbell Farmers Carry | 2x40m`;
+    const { program, warnings } = parseRoutine(source);
+    expect(warnings).toEqual([]);
+    const exercises = program.days[0].sections[0].groups.map((g) => g.exercises[0]);
+    expect(exercises[0].tags.primary.length).toBeGreaterThan(0);
+    expect(exercises[1].tags.primary.length).toBeGreaterThan(0);
+    expect(exercises[2].tags.primary.length).toBeGreaterThan(0);
+  });
+
+  it("title-cases lowercase OEC canonical display names on exact OEC matches", () => {
+    const { program } = parseRoutine("# T\n## Day 1 — Push\n### Strength\n- Lever Seated Leg Curl | 3x10");
+    expect(program.days[0].sections[0].groups[0].exercises[0].name).toBe("Lever Seated Leg Curl");
+  });
+
   it("imports natural Equipment + Movement Markdown lifts without warnings and inherits catalog muscles", () => {
     const source = `# Lower & Arms — 4 weeks
 ## Day 1 — Glutes & Delts
@@ -147,7 +229,8 @@ describe("semantic exercise matching", () => {
       "machine-preacher-curls",
       "lateral-raise-dumbbell",
     ]);
-    // Relaxed modifier matches keep the athlete's descriptive variation wording.
+    // Semantic matches preserve the athlete's readable wording.
+    expect(exercises[0].name).toBe("Machine Hip Thrust");
     expect(exercises[2].name).toBe("Weighted Dip");
     expect(exercises[3].name).toBe("Weighted Paused Push-Up");
     expect(exercises[6].name).toBe("Standing Cable Hip Abduction");

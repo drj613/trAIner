@@ -36,6 +36,10 @@ describe("mapMuscle", () => {
     expect(mapMuscle("brachialis")).toBe("biceps");
     expect(mapMuscle("soleus")).toBe("calves");
     expect(mapMuscle("scapular stabilizers")).toBe("rotator_cuff");
+    expect(mapMuscle("back")).toBe("upper_back");
+    expect(mapMuscle("rectus abdominis")).toBe("core");
+    expect(mapMuscle("hip rotators")).toBe("glutes");
+    expect(mapMuscle("back extensors")).toBe("lower_back");
   });
 
   it("is case-insensitive", () => {

@@ -1,5 +1,6 @@
 import { matchExercise, type MatchExerciseContext, type MatchResult } from "@/lib/catalog/match";
-import { normalizeExerciseName } from "@/lib/catalog/normalize";
+import { normalizeExerciseName, toTitleCase } from "@/lib/catalog/normalize";
+import { resolveCatalogMuscles } from "@/lib/analysis/muscles";
 import { oecCodeInput, oecForItem, oecForName, oecRelease, readOecReference, resolvedCodeLabel } from "@/lib/catalog/oec";
 import { prepareImportName, type IdentityAlias } from "@/lib/catalog/identity";
 import { disambiguationsByNormalizedName } from "@/lib/catalog/registries";
@@ -116,7 +117,8 @@ function displayName(name: string, match: MatchResult): string {
   if (oecCodeInput(name) === undefined && prepareImportName(match.oec.canonicalName, disambiguationsByNormalizedName).hasAlternative) {
     return name;
   }
-  return match.oec.canonicalName;
+  const canonical = match.oec.canonicalName;
+  return /^[a-z]/.test(canonical) ? toTitleCase(canonical) : canonical;
 }
 
 // The typed resolution metadata a non-matched occurrence contributes to its
@@ -710,7 +712,8 @@ function pendingMuscles(source: ImportPayload, inputs: MatchInputs): Pick<Import
 function exerciseTags(source: ImportPayload, inputs: MatchInputs, match: MatchResult): Tags {
   const defaults = emptyTags();
   if (match.kind === "matched" && usesCatalogMuscles(source, inputs)) {
-    Object.assign(defaults, match.item.muscles);
+    const muscles = resolveCatalogMuscles(match.item, inputs.matchContext?.catalogById);
+    Object.assign(defaults, muscles);
   }
   return readTags(source.tags, defaults);
 }

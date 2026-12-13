@@ -104,15 +104,15 @@ export function matchExercise(
     normalizationOverrides: matchContext.normalizationOverrides ?? [],
   };
   const prepared = prepareImportName(name, context.disambiguations);
-  const directIdentity = resolveExerciseIdentity(
-    { kind: "catalog-reference", canonicalExerciseId: name },
-    context,
-  );
+  const ref = readOecReference(reference);
+  const underspecifiedInput = !ref && context.disambiguations.get(prepared.normalizedName)?.kind === "underspecified-name";
+  const directIdentity = underspecifiedInput
+    ? resolveExerciseIdentity({ kind: "catalog-reference", canonicalExerciseId: "" }, context)
+    : resolveExerciseIdentity({ kind: "catalog-reference", canonicalExerciseId: name }, context);
   // Only new input enters this path. Stored name-only history and v10 restore
   // continue to use the original identity resolver and its original aliases.
   const code = oecCodeInput(name);
   if (code !== undefined && !oecForCode(code).length) return cannotBind("Unknown or unsupported OEC code. Choose a concrete exercise.");
-  const ref = readOecReference(reference);
   if (reference !== undefined && !ref) return cannotBind("Unknown OEC release or invalid reference. Check the exercise.");
   if (ref && code !== undefined && code.toUpperCase() !== ref.code) {
     return cannotBind("OEC code and reference disagree. Choose the intended version.");
@@ -189,18 +189,12 @@ export function matchExercise(
       // Prefer an unambiguous OEC-aware semantic match over an unapproved
       // legacy catalog alias (which can be less specific or mismatched, e.g.
       // "Machine Preacher Curl" aliased onto barbell "Preacher Curl").
+      // Keep `oec` unset on semantic fallbacks so displayName preserves the
+      // athlete's readable wording (e.g. "Barbell Romanian Deadlift", "Stiff-Leg Deadlift").
       if (via === "alias" && catalogItem && !prepared.hasAlternative) {
         const semantic = semanticMatchExercise(prepared.normalizedName, matchContext.catalogById, context.disambiguations);
         if (semantic) {
-          const overridden = context.normalizationOverrides.some(
-            (override) => override.targetKind === "exercise-id" && override.targetValue === semantic.item.id,
-          );
-          return {
-            kind: "matched",
-            item: semantic.item,
-            via: "normalized",
-            ...(semantic.oec && !overridden ? { oec: semantic.oec } : {}),
-          };
+          return { kind: "matched", item: semantic.item, via: "normalized" };
         }
       }
       return { kind: "matched", item, via };
@@ -210,25 +204,30 @@ export function matchExercise(
   if (!prepared.hasAlternative && identity.specificity === "unmatched") {
     const semantic = semanticMatchExercise(prepared.normalizedName, matchContext.catalogById, context.disambiguations);
     if (semantic) {
-      const overridden = context.normalizationOverrides.some(
-        (override) => override.targetKind === "exercise-id" && override.targetValue === semantic.item.id,
-      );
-      return {
-        kind: "matched",
-        item: semantic.item,
-        via: "normalized",
-        ...(semantic.oec && !overridden ? { oec: semantic.oec } : {}),
-      };
+      return { kind: "matched", item: semantic.item, via: "normalized" };
     }
   }
 
+  const seenGroups = new Set<string>();
+  const suggestions = [...matchContext.catalogById.values()]
+    .map((item) => ({
+      item,
+      score: Math.max(similarity(name, item.name), semanticSimilarity(name, item.name)),
+    }))
+    .filter((entry) => entry.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .filter(({ item }) => {
+      const groupKey = oecForItem(item)?.preferredId ?? item.id;
+      if (seenGroups.has(groupKey)) return false;
+      seenGroups.add(groupKey);
+      return true;
+    })
+    .slice(0, 3)
+    .map(({ item, score }) => ({ exerciseId: item.id, name: item.name, score }));
+
   return {
     kind: "unmatched",
-    suggestions: [...matchContext.catalogById.values()]
-      .map((item) => ({ exerciseId: item.id, name: item.name, score: Math.max(similarity(name, item.name), semanticSimilarity(name, item.name)) }))
-      .filter((suggestion) => suggestion.score > 0)
-      .sort((left, right) => right.score - left.score)
-      .slice(0, 3),
+    suggestions,
     nonIdentityAnnotations: prepared.nonIdentityAnnotations,
   };
 }

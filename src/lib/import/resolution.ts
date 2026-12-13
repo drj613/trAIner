@@ -12,7 +12,7 @@ import { prepareImportName } from "@/lib/catalog/identity";
 import { oecCodeInput, resolvedCodeLabel } from "@/lib/catalog/oec";
 import { normalizeExerciseName } from "@/lib/catalog/normalize";
 import { disambiguationsByNormalizedName } from "@/lib/catalog/registries";
-import { lookupCatalogExercise } from "@/lib/analysis/muscles";
+import { lookupCatalogExercise, resolveCatalogMuscles } from "@/lib/analysis/muscles";
 
 export const CUSTOM_ID = "__custom__";
 
@@ -508,8 +508,9 @@ export function applyResolutionsWithStats(
           if (week !== "template") recordPatch(p);
           const resolved = { ...ex, name: resolvedCodeLabel(ex.name, id), canonicalExerciseId: id };
           const defaults = warning.catalogMuscles;
-          const muscles = defaults && lookupCatalogExercise(resolved)?.muscles;
-          if (muscles) {
+          const catalogItem = defaults ? lookupCatalogExercise(resolved) : undefined;
+          const muscles = catalogItem ? resolveCatalogMuscles(catalogItem) : undefined;
+          if (defaults && muscles) {
             resolved.tags = { ...ex.tags };
             if (week === "template" || !defaults.primaryExcept.includes(week)) resolved.tags.primary = muscles.primary;
             if (week === "template" || !defaults.secondaryExcept.includes(week)) resolved.tags.secondary = muscles.secondary;
