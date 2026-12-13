@@ -52,10 +52,13 @@ const trailingInlineWeight =
   /\s+(?:@\s*)?[+-]?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:kg|lb)s?(?:\s*(?:each|\/\s*(?:hand|side|db)|per\s+(?:hand|side|db|dumbbell)))?$/i;
 const effortCue =
   /^(?:bw|bodyweight|rpe\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?|rir\s*\d+(?:\s*[-–]\s*\d+)?|\d+(?:\s*[-–]\s*\d+)?\s*rir|\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*%(?:\s*1rm)?|\d+(?:\s*[-–]\s*\d+)?\s*rm)$/i;
+const unlabeledDuration =
+  /^(?:\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?\s*(?:s|sec(?:ond)?s?|m|min(?:ute)?s?)|\d+:\d{2})$/i;
 
 function prescription(parts: string[], line: number, variant = false): Fields {
   const result: Fields = {};
   const seen = new Set<string>();
+  const unlabeledDurations: string[] = [];
   function once(field: string) {
     if (seen.has(field)) throw new MarkdownError(line, `Give only one ${field} per exercise.`);
     seen.add(field);
@@ -77,7 +80,10 @@ function prescription(parts: string[], line: number, variant = false): Fields {
       if (/^(?:work|practice)$/i.test(part)) key = part.toLowerCase();
       else if (unlabeledWeight.test(part)) continue;
       else if (effortCue.test(part)) key = "load";
-      else if (/^(?:\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?\s*(?:s|sec(?:ond)?s?|m|min(?:ute)?s?)|\d+:\d{2})$/i.test(part)) key = "rest";
+      else if (unlabeledDuration.test(part)) {
+        if (variant) key = "rest";
+        else { unlabeledDurations.push(part); continue; }
+      }
     }
     if (!key) throw new MarkdownError(line, "Use sets × reps, then label extra fields like rest: 90s or notes: slow descent.");
     if (key === "unit" || key === "weight") continue;
@@ -103,6 +109,17 @@ function prescription(parts: string[], line: number, variant = false): Fields {
       default: throw new MarkdownError(line, `Unknown field “${key}”. Put coaching cues under notes.`);
     }
   }
+  if (unlabeledDurations.length) {
+    if (!variant && !result.sets && !result.reps) {
+      result.sets = 1;
+      result.reps = unlabeledDurations.shift()!;
+    }
+    if (unlabeledDurations.length) {
+      once("rest");
+      if (unlabeledDurations.length > 1) throw new MarkdownError(line, "Give only one rest per exercise.");
+      result.rest = unlabeledDurations[0];
+    }
+  }
   if (!variant && (!result.sets || !result.reps)) throw new MarkdownError(line, "Give sets and reps, for example 3x8 or 2x30s.");
   if (variant && !parts.length) throw new MarkdownError(line, "Add a prescription or swap for this week.");
   if (variant && result.canonicalExerciseId && !result.name) throw new MarkdownError(line, "Give the swap name with its setup.");
@@ -124,6 +141,7 @@ export function parseMarkdownRoutine(source: string) {
   let reason: string | undefined;
   let scope: number | undefined;
   let progressing = false;
+  let progressGroup = "";
   let pending = "";
   let pendingLine = 0;
   let line = 0;
@@ -180,7 +198,8 @@ export function parseMarkdownRoutine(source: string) {
       const weekDay = level === 3 && week !== undefined && /^(?:replace\s+)?day\s+/i.test(name);
       // A second day is a sibling, never content for a pending replacement.
       const nestedGroup = !weekDay && level >= 3 && !group && !!day && (!section || !!kind);
-      requireContent(nestedGroup || (weekDay && !scope));
+      const nestedProgress = progressing && level >= 3 && !progressGroup;
+      requireContent(nestedGroup || nestedProgress || (weekDay && !scope));
       last = undefined;
       group = undefined;
       if (level === 2) {
@@ -188,6 +207,7 @@ export function parseMarkdownRoutine(source: string) {
         section = undefined;
         week = undefined;
         scope = undefined;
+        progressGroup = "";
         progressing = /^progression$/i.test(name);
         if (progressing) { expectContent("Add a progression rule."); continue; }
         if (newWeek) {
@@ -230,6 +250,11 @@ export function parseMarkdownRoutine(source: string) {
         expectContent("Add exercises for this day.");
         continue;
       }
+      if (progressing && level >= 3) {
+        progressGroup = name;
+        expectContent("Add a progression rule.");
+        continue;
+      }
       if (!day || level < 3) throw new MarkdownError(line, "Put the section under a workout day.");
       if (kind) {
         if (!section) {
@@ -263,7 +288,10 @@ export function parseMarkdownRoutine(source: string) {
     pending = "";
     if (progressing) {
       if (parts.length > 1 || parts[0] === "") throw new MarkdownError(line, "Use one progression rule per line.");
-      progression.push({ applies: parts.length ? first : "All lifts", rule: parts[0] ?? first });
+      const applies = parts.length
+        ? (progressGroup ? `${progressGroup} — ${first}` : first)
+        : (progressGroup || "All lifts");
+      progression.push({ applies, rule: parts[0] ?? first });
       continue;
     }
     const inline = /^weeks?\s+([\d, ]+)$/i.exec(first);

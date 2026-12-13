@@ -201,6 +201,38 @@ describe("the Markdown routine in Prompt Studio", () => {
     expect(program.days[0].sections[0].groups[0].exercises[0].tags.primary).toEqual([]);
   });
 
+  it("accepts a bare duration as a single timed set while keeping explicit rest strict", () => {
+    const source = header +
+      "### Warm-up\n" +
+      "- Stationary Bike | 3 min | notes: Easy pace\n" +
+      "- Rowing Erg | 2 min | 60s\n" +
+      "- Jump Rope | 90s | rest: 30s";
+    const exercises = parseRoutine(source).program.days[0].sections[0].groups.map(g => g.exercises[0]);
+    expect(exercises).toMatchObject([
+      { name: "Stationary Bike", sets: 1, reps: "3 min", notes: "Easy pace" },
+      { name: "Rowing Erg", sets: 1, reps: "2 min", rest: "60s" },
+      { sets: 1, reps: "90s", rest: "30s" },
+    ]);
+    expect(exercises[0].rest).toBeUndefined();
+    expect(() => parseRoutine(header + "- Stationary Bike | rest: 3 min")).toThrow(/Line 3 .*sets and reps/);
+    expect(() => parseRoutine(header + "- BB Curl | 3x8 | 90s | 60s")).toThrow(/Line 3 .*only one rest/);
+  });
+
+  it("accepts subheadings under Progression and still rejects empty progression groups", () => {
+    const source = template + `
+## Progression
+### Main lifts
+- Heavy | Add weight at the top of the rep range.
+### Accessories
+- Add reps before load.`;
+    const { program } = parseRoutine(source);
+    expect(program.progression).toEqual([
+      { applies: "Main lifts — Heavy", rule: "Add weight at the top of the rep range." },
+      { applies: "Accessories", rule: "Add reps before load." },
+    ]);
+    expect(() => parseRoutine(template + "\n## Progression\n### Empty\n### Next\n- Add reps")).toThrow(/Line 5 .*Add a progression rule/);
+  });
+
   it.each([
     [header + "- BB Curl | 8", 3],
     [header + "- BB Curl | 0x8", 3],

@@ -70,7 +70,7 @@ export function buildTrainingRecap(
     return lines.length ? [[session.date, ...lines].join("\n")] : [];
   });
   const text = workouts.length
-    ? ["Use these completed sets to plan my next training block. Ask about gaps before assuming I skipped a lift.", ...workouts].join("\n\n")
+    ? ["Use these completed sets as context to plan my next training block (do not prescribe weights in the routine). Ask about gaps before assuming I skipped a lift.", ...workouts].join("\n\n")
     : "";
   return { text, workoutCount: workouts.length };
 }

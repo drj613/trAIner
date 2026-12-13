@@ -1,4 +1,4 @@
-import { buildRequiredContract, buildCoachingBlock, buildPersonaSynthesis } from "./builder";
+import { buildRequiredContract, buildMarkdownInstructions, buildCoachingBlock, buildPersonaSynthesis } from "./builder";
 
 describe("routine generation contract", () => {
   it("keeps the required output contract compact and complete", () => {
@@ -10,6 +10,7 @@ describe("routine generation contract", () => {
     expect(prompt).not.toContain("same number of exercises in each superset");
     expect(prompt).toContain("load");
     expect(prompt).toContain("Do not prescribe absolute weights");
+    expect(prompt).toContain("warm-up ramp-up sets");
     expect(prompt).not.toContain('"unit"');
     expect(prompt).toContain("tempo");
     expect(prompt).toContain("notes");
@@ -29,6 +30,16 @@ describe("routine generation contract", () => {
     expect(coaching).toContain("deload");
     expect(coaching).toContain("productive work");
     expect(coaching.length).toBeGreaterThan(1500);
+    expect(buildCoachingBlock("markdown")).toContain("outside the fenced routine block");
+  });
+
+  it("forbids extra sections, warm-up ramp rows, and prescribed weights in markdown instructions", () => {
+    const instructions = buildMarkdownInstructions();
+    expect(instructions).toContain("Use only these ## headings");
+    expect(instructions).toContain("## Program Overview");
+    expect(instructions).toContain("Do not list individual warm-up or ramp-up sets");
+    expect(instructions).toContain("Never prescribe absolute weights (lb or kg), even when past weights appear in a training recap");
+    expect(instructions).toContain("no ### subheadings");
   });
 });
 
