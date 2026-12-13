@@ -82,6 +82,13 @@ html:has(.mobile-menu[open]) { overflow: hidden; }
   }
   .app-main > .wk, .wk-body { flex: 1; min-width: 0; }
   .wk-body > .wk-bar { margin-top: auto; }
+  .wk-bar { margin-inline: calc(var(--app-pad-x, 14px) * -1); }
+  .wk-bar-row:not(.mobile-bar-row) { padding: 6px 12px calc(9px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
+  .wk-bar-row:not(.mobile-bar-row) .wk-telemetry { width: 100%; justify-content: center; }
+  .wk-actions { width: 100%; justify-content: space-between; gap: 4px; }
+  .wk-actions .wk-btn { min-height: var(--tap); padding: 0 8px; justify-content: center; }
+  .wk-actions .primary { flex: 1; }
+  .wk-sets .cell { scroll-margin-bottom: 114px; }
   .wk .mobile-menu input[role="switch"] {
     appearance: none;
     width: 44px;

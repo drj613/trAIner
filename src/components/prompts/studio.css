@@ -225,7 +225,7 @@ body:has(.studio-preview[open]) { overflow: hidden; }
   .studio-copied a { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
   .studio-output:has(.studio-copied) .studio-handoff a { display: none; }
 }
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .studio .page-header { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 6px; }
   .studio .page-header-copy { display: contents; }
   .studio .page-description { grid-column: 1 / -1; grid-row: 2; margin: 0; }

@@ -317,6 +317,7 @@
   /* A focused set (tab, or Next from the previous one) scrolls clear of the
      sticky bar instead of landing under it. */
   scroll-margin-bottom: 96px;
+  max-width: 100%;
   height: var(--wk-set-h);
   min-width: 72px;
   padding: 0 6px;

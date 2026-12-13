@@ -600,7 +600,7 @@ input[type="file"]::file-selector-button {
 .page-header-action { flex-shrink: 0; }
 .app-shell { min-height: 100dvh; grid-template-columns: minmax(0, 1fr); background: var(--bg); }
 .app-frame { min-width: 0; display: grid; grid-template-columns: 224px minmax(0, 1fr); width: 100%; max-width: 1584px; margin: 0 auto; }
-.app-main { --app-content-height: calc(100dvh - 64px); min-width: 0; width: 100%; max-width: 904px; padding: 32px; margin: 0 auto; outline: none; }
+.app-main { --app-content-height: calc(100dvh - 64px); --app-pad-x: 32px; min-width: 0; width: 100%; max-width: 904px; padding: 32px var(--app-pad-x); margin: 0 auto; outline: none; }
 .app-sidebar {
   position: sticky;
   top: 0;
@@ -653,10 +653,11 @@ input[type="file"]::file-selector-button {
   .app-sidebar { display: none; }
   .app-toolbar { display: flex; align-items: center; height: 56px; padding: 0 10px; gap: 8px; background: var(--bg-1); border-bottom: 1px solid var(--line); }
   .app-toolbar .app-brand { font-size: 17px; gap: 8px; }
-  .app-main { --app-content-height: calc(100dvh - 104px); max-width: 960px; padding: 24px; }
+  .app-main { --app-content-height: calc(100dvh - 104px); --app-pad-x: 24px; max-width: 960px; padding: 24px var(--app-pad-x); }
 }
-@media (max-width: 640px) {
-  .app-main { --app-content-height: calc(100dvh - 96px); padding: 20px 16px; }
+@media (max-width: 767px) {
+  .app-main { --app-content-height: calc(100dvh - 96px); --app-pad-x: 14px; padding: 17px var(--app-pad-x) 20px; }
+  .app-main .sticky.bottom-0 { margin-inline: calc(var(--app-pad-x) * -1); padding-inline: var(--app-pad-x); }
   .page-title { font-size: 23px; }
   .btn, .button { min-height: 40px; }
 }

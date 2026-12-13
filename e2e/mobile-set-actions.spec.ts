@@ -95,3 +95,33 @@ test("the workout bar follows a superset and starts rest only after the full rou
   await page.getByRole("button", { name: /Replace Romanian Deadlift from catalogue/i }).tap();
   await expect(page.getByRole("dialog")).toContainText("already has sets or notes");
 });
+
+test("non-Iris themes match Iris mobile horizontal space and full-bleed workout bar", async ({ page }) => {
+  await seedDemoIfNeeded(page);
+  for (const theme of ["editor", "linen", "iris"] as const) {
+    await page.evaluate((t) => {
+      localStorage.setItem("trainer-theme", t);
+      document.documentElement.dataset.theme = t;
+    }, theme);
+    for (const width of [390, 700]) {
+      await page.setViewportSize({ width, height: 844 });
+      const metrics = await page.evaluate(() => {
+        const main = document.querySelector(".app-main")!;
+        const bar = document.querySelector(".wk-bar")!.getBoundingClientRect();
+        const style = getComputedStyle(main);
+        return {
+          padL: parseFloat(style.paddingLeft),
+          padR: parseFloat(style.paddingRight),
+          barX: Math.round(bar.x),
+          barWidth: Math.round(bar.width),
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        };
+      });
+      expect(metrics.padL, `${theme} @${width}px left padding`).toBe(14);
+      expect(metrics.padR, `${theme} @${width}px right padding`).toBe(14);
+      expect(metrics.barX, `${theme} @${width}px bar left`).toBe(0);
+      expect(metrics.barWidth, `${theme} @${width}px bar width`).toBe(width);
+      expect(metrics.overflow, `${theme} @${width}px overflow`).toBe(false);
+    }
+  }
+});

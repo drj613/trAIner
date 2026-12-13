@@ -148,7 +148,6 @@ html[data-theme="iris"] .app-shell {
 [data-theme="iris"] .wk-bar-progress { height: 6px; }
 [data-theme="iris"] .wk-bar-fill { background: var(--iris-sheen), var(--iris-fill); }
 [data-theme="iris"] .wk-bar { box-shadow: 0 -4px 14px #110e3c0a; }
-[data-theme="iris"] .wk-sets .cell { max-width: 100%; }
 [data-theme="iris"] .wk-sets .cell.empty { border-style: solid; background: var(--bg-2); }
 [data-theme="iris"] .wk-sets .cell.done { background: var(--accent-soft); border-color: var(--iris-outline); }
 
@@ -159,7 +158,7 @@ html[data-theme="iris"] .app-shell {
     scroll-padding-bottom: var(--app-bottom-nav-height);
   }
   [data-theme="iris"] .app-toolbar { padding: 0 10px 0 15px; gap: 6px; }
-  [data-theme="iris"] .app-main { padding: 17px 14px calc(16px + var(--app-bottom-nav-height)); }
+  [data-theme="iris"] .app-main { padding-bottom: calc(16px + var(--app-bottom-nav-height)); }
   [data-theme="iris"] .app-main:has(.wk) { padding-bottom: var(--app-bottom-nav-height); }
   [data-theme="iris"] .page-header { margin-bottom: 16px; }
   [data-theme="iris"] .app-main :is(input, select, textarea):not([type=checkbox], [type=radio]) {
@@ -249,11 +248,5 @@ html[data-theme="iris"] .app-shell {
   [data-theme="iris"] .app-drawer .app-nav-scope { display: none; }
   [data-theme="iris"] .app-drawer .app-nav-link { font-size: 16px; }
   [data-theme="iris"] :is(.wk-bar, .sticky.bottom-0) { bottom: var(--app-bottom-nav-height); }
-  [data-theme="iris"] .wk-bar { margin-inline: -14px; }
   [data-theme="iris"] .wk-bar-row { padding: 6px 12px 9px; gap: 4px; }
-  [data-theme="iris"] .wk-telemetry { width: 100%; justify-content: center; }
-  [data-theme="iris"] .wk-actions { width: 100%; justify-content: space-between; gap: 4px; }
-  [data-theme="iris"] .wk-actions .wk-btn { min-height: var(--tap); padding: 0 8px; justify-content: center; }
-  [data-theme="iris"] .wk-actions .primary { flex: 1; }
-  [data-theme="iris"] .wk-sets .cell { scroll-margin-bottom: 114px; }
 }
