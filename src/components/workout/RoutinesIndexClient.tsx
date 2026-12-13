@@ -3,7 +3,8 @@ import { ProgressScreenStyles } from "../analysis/ProgressScreenStyles";
 
 import { FileInput, ListPlus, WandSparkles } from "lucide-react";
 import { TrainingLogArt } from "./TrainingLogArt";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader } from "@/components/app/PageHeader";
 import { useLocalData } from "@/components/app/LocalDataProvider";
@@ -279,6 +280,9 @@ function RoutineRow({
   onDelete: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<{ top: number; right: number; maxHeight: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const status = programStatus(program);
   const dpw = programDaysPerWeek(program);
   const lw = programLengthWeeks(program);
@@ -286,10 +290,58 @@ function RoutineRow({
   useEffect(() => {
     if (!menuOpen) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    function onScroll(e: Event) {
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      setMenuOpen(false);
+    }
+    function onResize() {
+      setMenuOpen(false);
     }
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [menuOpen]);
+
+  useLayoutEffect(() => {
+    if (!menuOpen) {
+      setMenuStyle(null);
+      return;
+    }
+    const trigger = triggerRef.current;
+    const menu = menuRef.current;
+    if (!trigger || !menu) return;
+
+    const margin = 8;
+    const gap = 4;
+    const triggerRect = trigger.getBoundingClientRect();
+    const menuHeight = menu.getBoundingClientRect().height || menu.scrollHeight;
+    const bottomNav = document.querySelector(".iris-tabs");
+    const bottomNavRect = bottomNav?.getBoundingClientRect();
+    const bottomObstruction =
+      bottomNavRect && bottomNavRect.height > 0 && bottomNavRect.top < window.innerHeight
+        ? bottomNavRect.top
+        : window.innerHeight;
+    const bottomBoundary = Math.max(margin + 120, bottomObstruction - margin);
+    const spaceBelow = bottomBoundary - (triggerRect.bottom + gap);
+    const spaceAbove = triggerRect.top - gap - margin;
+
+    const top =
+      spaceBelow >= menuHeight || spaceBelow >= spaceAbove
+        ? Math.min(triggerRect.bottom + gap, Math.max(margin, bottomBoundary - menuHeight))
+        : Math.max(margin, triggerRect.top - gap - menuHeight);
+    const right = Math.max(margin, window.innerWidth - triggerRect.right);
+
+    setMenuStyle({ top, right, maxHeight: Math.max(120, bottomBoundary - margin) });
   }, [menuOpen]);
 
   return (
@@ -347,6 +399,7 @@ function RoutineRow({
       </button>
       <button type="button" className="btn" onClick={onOpen}>Open</button>
       <button
+        ref={triggerRef}
         type="button"
         aria-label="Open menu"
         aria-haspopup="true"
@@ -362,70 +415,75 @@ function RoutineRow({
       >
         ···
       </button>
-      {menuOpen && (
-        <>
-          <div
-            onClick={() => setMenuOpen(false)}
-            style={{ position: "fixed", inset: 0, zIndex: 5 }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              right: 8,
-              top: "100%",
-              marginTop: 2,
-              background: "var(--bg-2)",
-              border: "1px solid var(--line)",
-              borderRadius: 8,
-              overflow: "hidden",
-              zIndex: 10,
-              minWidth: 140,
-              boxShadow: "0 6px 16px rgba(0,0,0,0.25)",
-            }}
-          >
-            {status !== "active" && (
+      {menuOpen &&
+        createPortal(
+          <>
+            <div
+              onClick={() => setMenuOpen(false)}
+              style={{ position: "fixed", inset: 0, zIndex: "var(--z-overlay)" }}
+            />
+            <div
+              ref={menuRef}
+              aria-label={`Actions for ${program.title}`}
+              style={{
+                position: "fixed",
+                top: menuStyle?.top ?? 0,
+                right: menuStyle?.right ?? 8,
+                maxHeight: menuStyle?.maxHeight,
+                visibility: menuStyle ? "visible" : "hidden",
+                background: "var(--bg-2)",
+                border: "1px solid var(--line)",
+                borderRadius: 8,
+                overflowY: "auto",
+                zIndex: "var(--z-overlay)",
+                minWidth: 152,
+                boxShadow: "0 6px 16px rgba(0,0,0,0.25)",
+              }}
+            >
+              {status !== "active" && (
+                <MenuButton
+                  label="Activate"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onActivate();
+                  }}
+                />
+              )}
+              {status !== "completed" && status !== "archived" && (
+                <MenuButton
+                  label="Mark done"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onMarkDone();
+                  }}
+                />
+              )}
               <MenuButton
-                label="Activate"
+                label="Duplicate"
                 onClick={() => {
                   setMenuOpen(false);
-                  onActivate();
+                  onDuplicate();
                 }}
               />
-            )}
-            {status !== "completed" && status !== "archived" && (
               <MenuButton
-                label="Mark done"
+                label="Open editor"
                 onClick={() => {
                   setMenuOpen(false);
-                  onMarkDone();
+                  onOpen();
                 }}
               />
-            )}
-            <MenuButton
-              label="Duplicate"
-              onClick={() => {
-                setMenuOpen(false);
-                onDuplicate();
-              }}
-            />
-            <MenuButton
-              label="Open editor"
-              onClick={() => {
-                setMenuOpen(false);
-                onOpen();
-              }}
-            />
-            <MenuButton
-              label="Delete"
-              danger
-              onClick={() => {
-                setMenuOpen(false);
-                onDelete();
-              }}
-            />
-          </div>
-        </>
-      )}
+              <MenuButton
+                label="Delete"
+                danger
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete();
+                }}
+              />
+            </div>
+          </>,
+          document.body,
+        )}
       </div>
     </div>
   );

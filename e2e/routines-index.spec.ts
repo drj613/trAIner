@@ -366,3 +366,84 @@ test.describe("Routines index", () => {
     await expect(sharedPage.getByText(/copy of/i)).not.toBeVisible({ timeout: 8000 });
   });
 });
+
+test("bottom routine menu opens upward above the mobile tab bar without clipping", async ({ browser }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => localStorage.setItem("trainer-theme", "iris"));
+  await page.goto("programs");
+  await clearDb(page);
+  await page.goto("programs");
+
+  // Seed an active routine plus 6 other routines so the last row sits right above the bottom tab bar.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open("trainer-local-first");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction("programs", "readwrite");
+          const store = tx.objectStore("programs");
+          const now = new Date().toISOString();
+          store.put({
+            id: "active-1",
+            title: "Active Routine",
+            active: true,
+            status: "active",
+            source: "manual",
+            daysPerWeek: 3,
+            lengthWeeks: 8,
+            days: [],
+            overrides: [],
+            createdAt: now,
+            updatedAt: now,
+          });
+          for (let i = 1; i <= 6; i += 1) {
+            store.put({
+              id: `other-${i}`,
+              title: i === 6 ? "Bottom Draft Routine" : `Completed Routine ${i}`,
+              active: false,
+              status: i === 6 ? "draft" : "completed",
+              source: "manual",
+              daysPerWeek: 3,
+              lengthWeeks: 5,
+              days: [],
+              overrides: [],
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+
+  await page.reload();
+  const bottomRow = page.getByRole("main").getByRole("button", { name: /^Bottom Draft Routine/ }).locator("..");
+  await bottomRow.scrollIntoViewIfNeeded();
+  await bottomRow.getByRole("button", { name: "Open menu", exact: true }).tap();
+
+  const deleteBtn = page.getByRole("button", { name: "Delete", exact: true });
+  await expect(deleteBtn).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open editor", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Activate", exact: true })).toBeVisible();
+
+  const menuBox = await page.locator('[aria-label="Actions for Bottom Draft Routine"]').boundingBox();
+  const navBox = await page.locator(".iris-tabs").boundingBox();
+  expect(menuBox).not.toBeNull();
+  expect(navBox).not.toBeNull();
+  expect(menuBox!.y).toBeGreaterThanOrEqual(8);
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y);
+  expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(390);
+
+  await ctx.close();
+});
