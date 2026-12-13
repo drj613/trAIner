@@ -6,11 +6,11 @@ export const MARKDOWN_EXAMPLE = `# Upper body — 4 weeks
 ### Warm-up
 - Band Pull Apart | 2x12
 ### Strength
-- Barbell Bench Press | 4x6 | RPE 8 | 3 min | primary: chest | secondary: triceps, front delts
+- Barbell Bench Press | 4x6 | RPE 8 | 3 min
   - Week 4 | 2x6 | RPE 6
 ### Superset
-A1. Barbell Curl | 3x8-12 | primary: biceps
-A2. Face Pull | 3x12 | primary: rear delts
+A1. Barbell Curl | 3x8-12
+A2. Face Pull | 3x12
 Rest: 60s
 ## Progression
 - Main lifts | Add weight when all sets reach the top of the rep range.`;
@@ -22,8 +22,8 @@ export function buildMarkdownInstructions(error?: string): string {
       ? `The importer reported “${error}” Correct the format of the routine you just sent. Keep the exercises, weeks, prescriptions and targets intact. Return the complete corrected routine now in one fenced markdown block.`
       : "Discuss the plan first. Only when the athlete types `GENERATE IT` (all caps), reply with one fenced markdown block containing ONLY the importable routine — keep overviews, volume tables, recovery, nutrition, and coaching discussion outside the block. Return to coaching afterwards. Remind them to send GENERATE IT when ready.",
     "Follow the example below. Give 1–8 weeks and one repeating week of numbered days. Use only these ## headings inside the block: ## Day N — Title, optional ## Week N — Reason, and optional ## Progression (never add ## Program Overview, ## Weekly Volume, ## Recovery, ## Nutrition, or extra guides). Under a day, use ### Warm-up, Strength, Hypertrophy, Accessory, Conditioning, Mobility or Cooldown. Start a Superset, Circuit or Giant-set with its own ### heading. Start a new section to end the group. Match set counts within supersets, including changes.",
-    "One lift per line. Do not list individual warm-up or ramp-up sets (such as 1x10, 1x6, 1x3) as separate lines for working lifts — list only the working sets on one line. Give a specific name with equipment, sets x reps or duration (e.g. 3x8-12 or 1x3 min), then optional effort (such as RPE 8, 2 RIR, 75% or BW), rest, tempo: and a brief single-cue notes: field separated by |. Never prescribe absolute weights (lb or kg), even when past weights appear in a training recap; the athlete picks weights during the workout. Never invent codes. For working lifts list primary: muscles and useful secondary: or incidental: muscles, comma-separated. Mark standalone skill drills among working sets with | practice. Mark working sets in a warm-up with | work.",
-    "Put changes under the affected lift, e.g. - Weeks 3, 4 | 2x8. For a substitution add swap: followed by the new lift name and muscle targets. For a different day structure end with ## Week 4 — Deload and ### Replace day 1 — Title followed by the full replacement sections. Keep ## Progression short and flat: 2–6 brief rules by movement class, with no ### subheadings.",
+    "One lift per line. Do not list individual warm-up or ramp-up sets (such as 1x10, 1x6, 1x3) as separate lines for working lifts — list only the working sets on one line. Give a specific name with equipment, sets x reps or duration (e.g. 3x8-12 or 1x3 min), then optional effort (such as RPE 8, 2 RIR, 75% or BW) and rest separated by |. Omit tempo: and notes: unless a cue is non-obvious or safety-critical (keep any notes: to one brief cue). Never prescribe absolute weights (lb or kg), even when past weights appear in a training recap; the athlete picks weights during the workout. Never invent codes. Omit primary:, secondary: and incidental: on standard lifts (the importer fills muscles from its catalog); only add primary: (and optional secondary: or incidental:, comma-separated) for custom/non-standard lifts or overrides. Mark standalone skill drills among working sets with | practice. Mark working sets in a warm-up with | work.",
+    "Put changes under the affected lift, e.g. - Weeks 3, 4 | 2x8. For a substitution add swap: followed by the new lift name (plus primary: only if custom or non-standard). For a different day structure end with ## Week 4 — Deload and ### Replace day 1 — Title followed by the full replacement sections. Keep ## Progression short and flat: 2–6 brief rules by movement class, with no ### subheadings.",
     "Example only. Replace the exercises, numbers and schedule to fit the athlete.",
     "```markdown\n" + MARKDOWN_EXAMPLE + "\n```",
   ].join("\n\n");
@@ -44,7 +44,7 @@ export function buildRequiredContract(): string {
     "When emitting after GENERATE IT, return one JSON object with no fences or commentary. Use the field names and hierarchy in this example; use straight ASCII quotes.",
     "Plan no more than 8 weeks. `days` is the repeating weekly template. Use sparse `variants` for exercise-level changes and sparse `overrides` with complete replacement days for structural changes; omit unchanged weeks.",
     "Within each superset, every exercise must have the same effective set count. Do not impose this rule on circuits or giant-sets. Valid section types: warmup, explosive, strength, power, hypertrophy, accessory, metcon, cardio, conditioning, rehab, mobility, cooldown, training. Valid group types: single, superset, circuit, giant-set.",
-    "Every exercise needs `name`, numeric `sets`, `reps`, `countsTowardVolume` and muscle `tags` (primary, secondary, incidental, modifiers). `load`, `rest`, `tempo`, and `notes` are optional. Do not prescribe absolute weights (lb or kg), even when past weights appear in a training recap; use `load` only for effort or intensity cues such as `RPE 8`, `2 RIR`, `75%`, or `BW`. Do not create separate exercise entries for warm-up ramp-up sets of working lifts, and keep `notes` brief. Mark productive work true; ordinary warmup, mobility, rehab, cooldown, and low-fatigue practice false. `sets` is the number of logged sets.",
+    "Every exercise needs `name`, numeric `sets`, `reps`, `countsTowardVolume` and muscle `tags` (primary, secondary, incidental, modifiers). `load`, `rest`, `tempo`, and `notes` are optional — omit `tempo` and `notes` unless a cue is non-obvious or safety-critical. Do not prescribe absolute weights (lb or kg), even when past weights appear in a training recap; use `load` only for effort or intensity cues such as `RPE 8`, `2 RIR`, `75%`, or `BW`. Do not create separate exercise entries for warm-up ramp-up sets of working lifts. Mark productive work true; ordinary warmup, mobility, rehab, cooldown, and low-fatigue practice false. `sets` is the number of logged sets.",
     "Variants can change the exercise name or its `sets`, `reps`, and `load`; use `weeks` to list only affected weeks. Include 2–6 brief progression rules scoped to movement classes. Respect goals, equipment, injuries, schedule, and explicit constraints.",
     "Use readable exercise names with the actual equipment and setup. If a supplied exercise already has a verified `oec` reference, copy it unchanged alongside its matching `name`. Omit the reference when changing the exercise or setup. Never guess a code or version ID.",
     JSON.stringify(example),
@@ -81,8 +81,8 @@ export function buildCoachingBlock(format: RoutineFormat = "json"): string {
     "Use deloads when fatigue, performance, or the planned block calls for them. Reduce stress deliberately, usually by reducing sets, load, or both, while keeping movement practice. Explain the reason and how normal training resumes during discussion.",
     "Before presenting a routine, self-audit it for schedule fit, progression, recovery, muscle coverage, equipment, injury constraints, realistic session length, and internal consistency. Check that every superset has equal effective set counts, that volume roles are accurate, and that weekly changes match their intended weeks.",
     format === "markdown"
-      ? "When the athlete types GENERATE IT, follow the routine Markdown example strictly. Keep notes brief, keep progression to a few short movement-class rules, and leave overviews, volume summaries, nutrition, and discussion outside the fenced routine block."
-      : "When the athlete types GENERATE IT, follow the required JSON contract exactly. Keep notes and progression rules brief, keep coaching discussion outside the JSON, and never put comments or markdown fences inside it.",
+      ? "When the athlete types GENERATE IT, follow the routine Markdown example strictly. Omit tempo, notes, and redundant muscle tags unless needed, keep progression to a few short movement-class rules, and leave overviews, volume summaries, nutrition, and discussion outside the fenced routine block."
+      : "When the athlete types GENERATE IT, follow the required JSON contract exactly. Omit tempo and notes unless needed, keep progression rules brief, keep coaching discussion outside the JSON, and never put comments or markdown fences inside it.",
   ].join("\n\n");
 }
 

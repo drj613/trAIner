@@ -10,11 +10,11 @@
 ### Warm-up
 - Band Pull Apart | 2x12
 ### Strength
-- Barbell Bench Press | 4x6 | RPE 8 | 3 min | primary: chest | secondary: triceps, front delts
+- Barbell Bench Press | 4x6 | RPE 8 | 3 min
   - Week 4 | 2x6 | RPE 6
 ### Superset
-A1. Barbell Curl | 3x8-12 | primary: biceps
-A2. Face Pull | 3x12 | primary: rear delts
+A1. Barbell Curl | 3x8-12
+A2. Face Pull | 3x12
 Rest: 60s
 ## Progression
 - Main lifts | Add weight when all sets reach the top of the rep range.
@@ -24,7 +24,8 @@ Rest: 60s
 - Give each exercise a line with a specific name and sets × reps or time, such as `3x8-12`, `2x30s`, or a single duration like `3 min`. List only the working sets for working lifts rather than separate ramp-up lines. Use `|` between fields. Routines do not prescribe weights (any lb/kg weights are ignored on import); you can write effort cues such as `BW`, `RPE 7`, `2 RIR`, `75%`, plus `rest: 90s`, `tempo: 3110` or `notes: pause at the bottom`. Escape a literal pipe as `\|`.
 - Sections such as `### Warm-up`, `### Strength` and `### Accessory` set the default role for the exercises beneath them. A day without sections starts as Training. Use `| practice` to exclude a drill from working volume or `| work` to include it.
 - Use `### Superset`, `### Circuit` or `### Giant-set` to group the following exercises. Start a new section to finish a group. A standalone `Rest:` line applies to the preceding exercise. Keep set counts equal across a superset.
-- Give working lifts explicit `primary:`, `secondary:` and `incidental:` targets where applicable. Separate muscles with commas. These fields replace the catalogue defaults. Missing targets can change the weekly analysis. The review flags working lifts without a recognized primary muscle.
+- Standard catalogue lifts inherit their `primary:` and `secondary:` muscles automatically on import. Only add `primary:`, `secondary:`, or `incidental:` (comma-separated) for custom/non-standard lifts or when you want to override the catalogue defaults. The review flags unmatched working lifts without a recognized primary muscle.
+- Omit `tempo:` and `notes:` unless a cue is non-obvious or safety-critical.
 - Names, approved aliases and [Open Exercise Codes](./oec.md) use the same review as JSON. When a code covers multiple setups, choose the version you actually use to link previous weights. A known concrete ID can be given as `| setup: barbell-curl` with a matching name or code. A custom exercise can be saved without a catalogue link.
 
 ## Changes across weeks
@@ -32,9 +33,9 @@ Rest: 60s
 Put a change immediately below the affected exercise, even if the same exercise occurs elsewhere. Unchanged fields carry forward, including muscle targets. For example, `| modifiers: pause` keeps the original targets and `| secondary: -` clears only the secondary muscles. For a swap, supply the new exercise’s muscle targets.
 
 ```markdown
-- Barbell Curl | 3x8 | RPE 8 | primary: biceps
+- Barbell Curl | 3x8 | RPE 8
   - Weeks 2, 3 | 3x10
-  - Week 4 | swap: Dumbbell Curl | 2x8 | RPE 6 | primary: biceps
+  - Week 4 | swap: Dumbbell Curl | 2x8 | RPE 6
 ```
 
 Alternatively, append a week heading and list changes by full exercise name. If the lift appears on several days, narrow it to one day with `### Day 1`. If it occurs twice on that day, use an inline change.

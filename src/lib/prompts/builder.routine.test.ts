@@ -1,4 +1,4 @@
-import { buildRequiredContract, buildMarkdownInstructions, buildCoachingBlock, buildPersonaSynthesis } from "./builder";
+import { buildRequiredContract, buildMarkdownInstructions, buildCoachingBlock, buildPersonaSynthesis, MARKDOWN_EXAMPLE } from "./builder";
 
 describe("routine generation contract", () => {
   it("keeps the required output contract compact and complete", () => {
@@ -39,7 +39,10 @@ describe("routine generation contract", () => {
     expect(instructions).toContain("## Program Overview");
     expect(instructions).toContain("Do not list individual warm-up or ramp-up sets");
     expect(instructions).toContain("Never prescribe absolute weights (lb or kg), even when past weights appear in a training recap");
+    expect(instructions).toContain("Omit tempo: and notes: unless a cue is non-obvious or safety-critical");
+    expect(instructions).toContain("Omit primary:, secondary: and incidental: on standard lifts");
     expect(instructions).toContain("no ### subheadings");
+    expect(MARKDOWN_EXAMPLE).not.toContain("primary:");
   });
 });
 
