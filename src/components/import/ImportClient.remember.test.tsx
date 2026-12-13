@@ -37,6 +37,9 @@ jest.mock("@/components/app/LocalDataProvider", () => ({
 // and conflict guard are exercised instead of imagined. `saveManySpy` calls
 // through: it exists only to count transactions, which storage cannot show.
 
+jest.mock("@/lib/storage/normalizationOverrideRepo", () => ({
+  normalizationOverrideRepo: { list: jest.fn().mockResolvedValue([]) },
+}));
 jest.mock("@/lib/storage/userExerciseRepo", () => ({
   userExerciseRepo: { list: jest.fn().mockResolvedValue([]), save: jest.fn() },
 }));

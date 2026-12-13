@@ -31,14 +31,23 @@ export function substituteGroups(
   equipment: string,
   lastSets: ReadonlyMap<string, string>,
 ): CatalogGroup[] {
+  const currentId = target?.concreteExerciseId;
   const choices = filterGroupVersions(groups, version =>
-    version.id !== target?.concreteExerciseId &&
+    version.id !== currentId &&
+    (!currentId || target?.source === "user-override" || !version.oec?.versionIds.includes(currentId)) &&
     (!equipment || !!version.catalogItem?.equipment.includes(equipment)),
   );
 
-  function score(version: SelectableExercise) {
-    const sameMuscle = version.catalogItem?.muscles.primary.some(muscle => primary.includes(muscle));
-    return Number(!!sameMuscle) * 2 + Number(lastSets.has(version.id));
+  function score(version: SelectableExercise, sameMovement = false) {
+    function setupScore(setup: SelectableExercise) {
+      const sameMuscle = !sameMovement && setup.catalogItem?.muscles.primary.some(muscle => primary.includes(muscle));
+      return Number(!!sameMuscle) * 2 + Number(lastSets.has(setup.id));
+    }
+    // Prioritize a name with a familiar setup, keeping the preferred setup
+    // first and each weight attached only to its own concrete ID.
+    let best = setupScore(version);
+    for (const setup of version.otherSetups ?? []) best = Math.max(best, setupScore(setup));
+    return best;
   }
 
   // Preserve the catalogue's reviewed order for ties. Equipment and muscle
@@ -46,9 +55,7 @@ export function substituteGroups(
   return choices.map(group => {
     const sameMovement = !!target?.movementId && group.movementId === target.movementId;
     const versions = group.versions;
-    versions.sort((a, b) => sameMovement
-      ? Number(lastSets.has(b.id)) - Number(lastSets.has(a.id))
-      : score(b) - score(a));
+    versions.sort((a, b) => score(b, sameMovement) - score(a, sameMovement));
     return { group, rank: sameMovement ? 4 : score(versions[0]) };
   }).sort((a, b) => b.rank - a.rank).map(item => item.group);
 }

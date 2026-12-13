@@ -1,5 +1,7 @@
 import type { ExerciseCatalogItem } from "./exercises";
 import type { ExerciseIdentityInput, ExerciseIdentityResolver } from "./identity";
+import { normalizeExerciseName } from "./normalize";
+import { oecForItem, oecForName, type OecEntry } from "./oec";
 import { modifiersById, movementsById } from "./registries";
 import type { UserExerciseDocument } from "@/lib/programs/types";
 
@@ -14,6 +16,9 @@ export type SelectableExercise = {
   source: "bundled" | "user" | "unresolved";
   catalogItem?: ExerciseCatalogItem;
   userExercise?: UserExerciseDocument;
+  oec?: OecEntry;
+  /** Alternative concrete IDs grouped for display only. Each keeps its own history. */
+  otherSetups?: readonly SelectableExercise[];
 };
 
 /**
@@ -21,9 +26,8 @@ export type SelectableExercise = {
  *
  * `standalone: false` is a movement family: navigation only. Its own row can
  * never be chosen as an exercise — only the concrete versions nested beneath
- * it can. `standalone: true` is an entry with no family, which is the common
- * case (only 142 of 3,175 bundled entries carry a `movementId`); it renders as
- * an ordinary row and its single version is chosen directly.
+ * it can. Standalone entries render without a family. A preferred name can
+ * have several setups in either location.
  *
  * `matchedVersionIds` names the versions a query matched by themselves, so a
  * modifier query can reveal and highlight one version without hiding its
@@ -99,36 +103,64 @@ function compareGroups(left: CatalogGroup, right: CatalogGroup): number {
   return left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
 }
 
+type Resolved = { item: SelectableExercise; identity: ReturnType<ExerciseIdentityResolver> };
+
+/** Collect only the explicit OEC synonyms. A shared code alone can describe
+ * several distinct exercises. An overridden ID stays where the user put it. */
+function displayRows(items: readonly SelectableExercise[], resolve: ExerciseIdentityResolver): Resolved[] {
+  const rows: Resolved[] = [];
+  const groups = new Map<string, Resolved[]>();
+  for (const item of items) {
+    const identity = resolve(identityInputFor(item));
+    const oec = item.source === "bundled" && item.catalogItem && identity.source !== "user-override"
+      && identity.concreteExerciseId === item.id ? oecForItem(item.catalogItem) : undefined;
+    if (!oec) {
+      rows.push({ item, identity });
+      continue;
+    }
+    const member = { item: { ...item, oec }, identity };
+    if (oec.versionIds.length === 1) rows.push(member);
+    else {
+      const group = groups.get(oec.preferredId) ?? [];
+      group.push(member);
+      groups.set(oec.preferredId, group);
+    }
+  }
+  for (const [preferredId, members] of groups) {
+    const preferred = members.find(m => m.item.id === preferredId);
+    if (!preferred) {
+      // The preferred item can have a saved correction or be absent from the caller's catalogue.
+      rows.push(...members);
+      continue;
+    }
+    // Some old versions have a movement and others are standalone. Use the
+    // movement for navigation only, leaving every concrete identity intact.
+    const navigation = members.find(m => m.identity.movementId) ?? preferred;
+    const otherSetups = members.filter(m => m !== preferred).map(m => m.item);
+    rows.push({ item: { ...preferred.item, otherSetups }, identity: navigation.identity });
+  }
+  return rows;
+}
+
 export function groupCatalogItems(
   items: readonly SelectableExercise[],
   resolve: ExerciseIdentityResolver,
 ): CatalogGroup[] {
   const groups = new Map<string, CatalogGroup>();
-  // Keyed on the item itself, not on a composed string. Ids are catalogue and
-  // user data and may hold any character, so any separator a composed key
-  // picked could also appear inside one of the halves.
   const ranked = new Map<SelectableExercise, Ranked>();
 
-  for (const item of items) {
-    const identity = resolve(identityInputFor(item));
-    // The resolver owns grouping, so a saved correction moves an entry between
-    // family and standalone with nothing here to keep in sync.
+  for (const { item, identity } of displayRows(items, resolve)) {
     const key = identity.groupKey;
     let group = groups.get(key);
     if (!group) {
-      group = identity.movementId
-        ? {
-          id: key,
-          movementId: identity.movementId,
-          name: identity.movementName ?? identity.movementId,
-          versions: [],
-          standalone: false,
-          matchedVersionIds: [],
-        }
-        // `item.name`, not `identity.displayLabel`: the two are equal for every
-        // input this builds (the resolver derives the label from the same name
-        // or catalogue entry), so this is the cheaper of two identical answers.
-        : { id: key, name: item.name, versions: [], standalone: true, matchedVersionIds: [] };
+      group = {
+        id: key,
+        ...(identity.movementId && { movementId: identity.movementId }),
+        name: identity.movementId ? identity.movementName ?? identity.movementId : item.name,
+        versions: [],
+        standalone: !identity.movementId,
+        matchedVersionIds: [],
+      };
       groups.set(key, group);
     }
     group.versions.push(item);
@@ -155,20 +187,35 @@ export function filterGroupVersions(
 ): CatalogGroup[] {
   const filtered: CatalogGroup[] = [];
   for (const group of groups) {
-    const versions = group.versions.filter(keep);
+    const versions: SelectableExercise[] = [];
+    const matchedVersionIds: string[] = [];
+    for (const version of group.versions) {
+      const [first, ...others] = [version, ...(version.otherSetups ?? [])].filter(keep);
+      if (!first) continue;
+      // Filters may exclude the preferred setup itself. Label the remaining
+      // selection with its own name and never reintroduce an excluded ID.
+      versions.push(version.otherSetups ? { ...first, otherSetups: others } : first);
+      if (group.matchedVersionIds.includes(version.id)) matchedVersionIds.push(first.id);
+    }
     if (versions.length === 0) continue;
-    const kept = new Set(versions.map((version) => version.id));
     filtered.push({
       ...group,
+      name: group.standalone ? versions[0].name : group.name,
       versions,
-      matchedVersionIds: group.matchedVersionIds.filter((id) => kept.has(id)),
+      matchedVersionIds,
     });
   }
   return filtered;
 }
 
-function versionMatches(version: SelectableExercise, query: string): boolean {
+function versionMatches(version: SelectableExercise, query: string, normalized: string): boolean {
   if (version.name.toLowerCase().includes(query)) return true;
+  if (version.oec) {
+    const { codes, aliases } = version.oec;
+    if (query.length >= 3 && codes.some(code => code.toLowerCase().startsWith(query))) return true;
+    if (normalized && (normalizeExerciseName(version.name).includes(normalized)
+      || aliases.some(name => normalizeExerciseName(name).includes(normalized)))) return true;
+  }
   const catalogItem = version.catalogItem;
   if (!catalogItem) return false;
   return (
@@ -187,17 +234,28 @@ export function searchCatalogGroups(groups: readonly CatalogGroup[], query: stri
   const needle = query.trim().toLowerCase();
   if (!needle) return [...groups];
 
+  // The picker caps visible groups. An exact name like "Row" would
+  // otherwise sit behind more than a hundred substring and muscle matches.
+  const exact: CatalogGroup[] = [];
   const results: CatalogGroup[] = [];
+  const normalized = normalizeExerciseName(needle);
+  const exactIds = new Set(oecForName(needle).map(entry => entry.id));
+  const exactMatch = (version: SelectableExercise) =>
+    version.name.toLowerCase() === needle
+    || (version.oec && (exactIds.has(version.id) || version.oec.codes.some(code => code.toLowerCase() === needle)));
   for (const group of groups) {
-    const matchedVersionIds = group.versions
-      .filter((version) => versionMatches(version, needle))
-      .map((version) => version.id);
-    // No `standalone` special case: a standalone group's name IS its single
-    // version's name, so a `!group.standalone` guard here would be dead —
-    // measured, not assumed (the mutation that drops it kills nothing).
-    const groupNameMatches = group.name.toLowerCase().includes(needle);
-    if (!groupNameMatches && matchedVersionIds.length === 0) continue;
-    results.push({ ...group, matchedVersionIds });
+    const matchedVersionIds: string[] = [];
+    let direct = false;
+    for (const version of group.versions) {
+      if (exactMatch(version) || version.otherSetups?.some(exactMatch)) {
+        direct = true;
+      } else if (!versionMatches(version, needle, normalized)
+        && !version.otherSetups?.some(setup => versionMatches(setup, needle, normalized))) continue;
+      matchedVersionIds.push(version.id);
+    }
+    if (!matchedVersionIds.length && !group.name.toLowerCase().includes(needle)) continue;
+    const matches = direct ? exact : results;
+    matches.push({ ...group, matchedVersionIds });
   }
-  return results;
+  return [...exact, ...results];
 }

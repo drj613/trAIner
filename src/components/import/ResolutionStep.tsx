@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { Search, X } from "lucide-react";
 import { exerciseCatalog } from "@/lib/catalog/exercises";
+import { oecSearchMatches } from "@/lib/catalog/oec";
 import { normalizeExerciseName, toTitleCase } from "@/lib/catalog/normalize";
 import {
   CUSTOM_ID,
@@ -100,6 +101,7 @@ export function ResolutionStep({
       .filter(
         (e) =>
           normalizeExerciseName(e.name).includes(q) ||
+          oecSearchMatches(e, query) ||
           e.aliases.some((a) => normalizeExerciseName(a).includes(q)),
       )
       .slice(0, 6)
@@ -292,7 +294,8 @@ function GroupCard({
           <p className="text-xs muted tx-mono">
             imported · {firstItem?.sectionType ?? "strength"}
           </p>
-          <p className="text-sm font-semibold">{displayName}</p>
+          <p className="text-sm font-semibold" style={{ overflowWrap: "anywhere" }}>{displayName}</p>
+          {!decided && firstItem?.issue && <p className="text-xs muted" style={{ overflowWrap: "anywhere" }}>{firstItem.issue}</p>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {storedCount !== undefined && storedCount > 1 && (

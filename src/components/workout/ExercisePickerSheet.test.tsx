@@ -91,6 +91,24 @@ describe("ExercisePickerSheet — nested versions", () => {
     ]);
   });
 
+  it("offers one preferred OEC name and keeps an alternate setup selectable by its own ID", async () => {
+    const user = userEvent.setup();
+    const onAdd = renderPicker();
+    await search(user, "BB Curl");
+    expect(screen.getByRole("button", { name: /^Barbell Curl / })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: /^Curl – Barbell/ })).toBeNull();
+
+    const setups = screen.getByRole("button", { name: "Other setups for Barbell Curl" });
+    await user.click(setups);
+    await user.click(screen.getByRole("button", { name: /^Curl – Barbell/ }));
+    await user.click(setups);
+    expect(setups).toHaveTextContent("1 selected");
+    await user.click(screen.getByRole("button", { name: "Add 1 exercise" }));
+    expect(onAdd).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "curl-barbell", name: "Curl – Barbell", equipment: [] }),
+    ]);
+  });
+
   it("keeps a family closed until it is opened", async () => {
     const user = userEvent.setup();
     renderPicker();

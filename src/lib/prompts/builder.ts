@@ -17,6 +17,7 @@ export function buildRequiredContract(): string {
     "Within each superset, every exercise must have the same effective set count. Do not impose this rule on circuits or giant-sets. Valid section types: warmup, explosive, strength, power, hypertrophy, accessory, metcon, cardio, conditioning, rehab, mobility, cooldown, training. Valid group types: single, superset, circuit, giant-set.",
     "Every exercise needs `name`, numeric `sets`, `reps`, `countsTowardVolume` and muscle `tags` (primary, secondary, incidental, modifiers). `load`, `unit`, `rest`, `tempo`, and `notes` are optional. Mark productive work true; ordinary warmup, mobility, rehab, cooldown, and low-fatigue practice false. `sets` is the number of logged sets.",
     "Variants can change the exercise name or its `sets`, `reps`, and `load`; use `weeks` to list only affected weeks. Include progression rules scoped to movement classes. Respect goals, equipment, injuries, schedule, and explicit constraints.",
+    "Use readable exercise names with the actual equipment and setup. If a supplied exercise already has a verified `oec` reference, copy it unchanged alongside its matching `name`. Omit the reference when changing the exercise or setup. Never guess a code or version ID.",
     JSON.stringify(example),
     "The example is illustrative; replace its values with the requested routine.",
   ].join("\n\n");

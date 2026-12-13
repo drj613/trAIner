@@ -16,6 +16,9 @@ jest.mock("@/lib/storage/aliasRepo", () => ({
   aliasRepo: { list: jest.fn().mockResolvedValue([]), saveMany: jest.fn() },
 }));
 
+jest.mock("@/lib/storage/normalizationOverrideRepo", () => ({
+  normalizationOverrideRepo: { list: jest.fn().mockResolvedValue([]) },
+}));
 jest.mock("@/lib/storage/userExerciseRepo", () => ({
   userExerciseRepo: { list: jest.fn().mockResolvedValue([]), save: jest.fn() },
 }));

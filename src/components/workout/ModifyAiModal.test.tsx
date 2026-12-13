@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { ModifyAiModal, buildPrompt } from "./ModifyAiModal";
 import type { ProgramDay } from "@/lib/programs/types";
 
+jest.mock("@/components/app/ExerciseNormalizationProvider", () => ({
+  useExerciseNormalization: () => ({
+    context: jest.requireActual("@/lib/storage/migrations/v10Identity").createMigrationContext([], [], []),
+  }),
+}));
+
 const mockDay: ProgramDay = {
   id: "day-1",
   dayNumber: 1,

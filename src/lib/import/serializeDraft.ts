@@ -1,3 +1,4 @@
+import { referenceForExercise } from "@/lib/catalog/oec";
 import { deriveEditingMetadata } from "@/lib/programs/editMetadata";
 import { getRenderableDays } from "@/lib/programs/overrides";
 import type { ProgramDay, ProgramDocument, ProgramExercise } from "@/lib/programs/types";
@@ -41,6 +42,14 @@ export function serializeDraft(program: ProgramDocument): string {
             const fields: Record<string, unknown> = {};
             for (const field of exerciseFields) {
               if (JSON.stringify(base[field]) !== JSON.stringify(current[field])) fields[field] = current[field];
+            }
+            // A named variant can keep its display name while changing IDs.
+            if (current.name !== base.name || current.canonicalExerciseId !== base.canonicalExerciseId) {
+              const ref = referenceForExercise(current);
+              if (ref) {
+                fields.name = current.name;
+                fields.oec = ref;
+              }
             }
             if (Object.keys(fields).length > 0) {
               const perExercise = variants.get(template.id) ?? new Map<string, Record<string, unknown>[]>();
@@ -117,6 +126,7 @@ function serializeDay(day: ProgramDay, variantsByExercise?: Map<string, Record<s
         ...(group.notes ? { notes: group.notes } : {}),
         exercises: group.exercises.map((exercise) => ({
           name: exercise.name,
+          oec: referenceForExercise(exercise),
           sets: exercise.sets,
           ...(exercise.reps !== undefined ? { reps: exercise.reps } : {}),
           ...(exercise.load !== undefined ? { load: exercise.load } : {}),

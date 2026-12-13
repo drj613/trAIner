@@ -1,4 +1,8 @@
 import { matchExercise, type MatchExerciseContext, type MatchResult } from "@/lib/catalog/match";
+import { normalizeExerciseName } from "@/lib/catalog/normalize";
+import { oecCodeInput, oecForItem, oecForName, oecRelease, readOecReference, resolvedCodeLabel } from "@/lib/catalog/oec";
+import { prepareImportName, type IdentityAlias } from "@/lib/catalog/identity";
+import { disambiguationsByNormalizedName } from "@/lib/catalog/registries";
 import { normalizeSectionType } from "@/lib/programs/domain";
 import type { AliasDocument, ID, ImportWarning, ProfileDocument, ProgramDay, ProgramDocument, ProgramExercise, ProgramGroup, ProgramOverride, ProgramSection, ProgressionRule, UserExerciseDocument } from "@/lib/programs/types";
 import { emptyTags } from "@/lib/programs/types";
@@ -36,19 +40,80 @@ type ImportPayload = Record<string, unknown>;
 // Everything the exercise matcher needs, bundled so it can be threaded through
 // normalizeDay -> normalizeSection -> normalizeGroup -> normalizeExercise
 // without four more positional parameters at every level. `matchContext` is
-// optional at the public entry points: production omits it and gets the
-// generated registries, while tests (and, later, the runtime identity
-// provider) can inject a catalogue + disambiguation table.
+// optional at the public entry points. The UI passes the live corrections,
+// while offline tools can use the bundled registries alone.
 type MatchInputs = {
-  aliases: AliasDocument[];
-  userExercises: UserExerciseDocument[];
+  aliases: readonly IdentityAlias[];
+  userExercises: readonly UserExerciseDocument[];
   matchContext?: MatchExerciseContext;
+  editingDay?: ProgramDay;
 };
 
-function runMatch(name: string, inputs: MatchInputs): MatchResult {
-  return inputs.matchContext
-    ? matchExercise(name, inputs.aliases, inputs.userExercises, inputs.matchContext)
-    : matchExercise(name, inputs.aliases, inputs.userExercises);
+function runMatch(name: string, inputs: MatchInputs, source: ImportPayload): MatchResult {
+  const reference = source.oec;
+  const explicitId = source.canonicalExerciseId;
+  if (explicitId != null) {
+    // Re-imported app records can carry a concrete ID even without OEC.
+    // A different name must never silently substitute its preferred ID.
+    const conflict: MatchResult = { kind: "unmatched", suggestions: [], nonIdentityAnnotations: [],
+      issue: "Check the exercise name and the supplied setup ID." };
+    if (typeof explicitId !== "string" || !explicitId.trim()) return conflict;
+    const ref = readOecReference(reference);
+    if (reference !== undefined && (!ref || (ref.versionId && ref.versionId !== explicitId))) return conflict;
+    const code = oecCodeInput(name);
+    if (ref || code !== undefined) {
+      return matchExercise(name, inputs.aliases, inputs.userExercises, inputs.matchContext,
+        { ...oecRelease, code, ...ref, versionId: explicitId });
+    }
+    const exact = matchExercise(explicitId, inputs.aliases, inputs.userExercises, inputs.matchContext);
+    if (exact.kind !== "matched" || exact.item.id !== explicitId) return conflict;
+    const entry = oecForItem(exact.item);
+    if (entry && oecForName(name).some(owner => owner.preferredId === entry.preferredId)) return { ...exact, oec: entry };
+    if (normalizeExerciseName(name) === normalizeExerciseName(exact.item.name)) return exact;
+    return conflict;
+  }
+  if (inputs.editingDay && reference === undefined) {
+    // The AI may echo just the visible label. Retain a known setup when
+    // editing its dose. Two distinct setups require an explicit choice.
+    const prior = inputs.editingDay.sections.flatMap(s => s.groups.flatMap(g => g.exercises))
+      .filter(e => e.name.trim().toLowerCase() === name.trim().toLowerCase());
+    const versions = new Set(prior.map(e => e.canonicalExerciseId));
+    if (versions.size > 1) {
+      return { kind: "unmatched", suggestions: [], nonIdentityAnnotations: [],
+        issue: "More than one setup has this name. Include its original OEC reference or use the specific setup name." };
+    }
+    const id = prior[0]?.canonicalExerciseId;
+    if (id) {
+      const existing = matchExercise(id, inputs.aliases, inputs.userExercises, inputs.matchContext);
+      if (existing.kind === "matched" && existing.item.id === id) return existing;
+    }
+  }
+  const match = matchExercise(name, inputs.aliases, inputs.userExercises, inputs.matchContext, reference);
+  // Old search terms can omit equipment or even name another task. Keep
+  // those reachable as suggestions without assigning a new history to one.
+  if (match.kind === "matched" && match.via === "alias" && !match.oec && oecForItem(match.item)
+    && !oecForName(name).length && match.item.aliases.some(alias => normalizeExerciseName(alias) === normalizeExerciseName(name))) {
+    return {
+      kind: "underspecified", matchedModifierIds: [], nonIdentityAnnotations: [],
+      candidates: [{ exerciseId: match.item.id, name: match.item.name, score: 1 }],
+    };
+  }
+  return match;
+}
+
+function displayName(name: string, match: MatchResult): string {
+  if (match.kind === "matched" && match.via === "user-alias") return resolvedCodeLabel(name, match.item.id);
+  // Only substitute an approved, fully specified name. A broader code
+  // can omit a setup detail that the lifter needs to see in the prescription.
+  if (match.kind !== "matched" || match.oec?.precision !== "specified" || match.oec.kind !== "exercise") return name;
+  // A concrete "Barbell Squat" would become a request for a new choice
+  // if re-imported under the preferred but ambiguous "Barbell Back Squat".
+  const rule = disambiguationsByNormalizedName.get(normalizeExerciseName(match.oec.canonicalName));
+  if (rule?.kind === "underspecified-name") return match.item.name;
+  if (oecCodeInput(name) === undefined && prepareImportName(match.oec.canonicalName, disambiguationsByNormalizedName).hasAlternative) {
+    return name;
+  }
+  return match.oec.canonicalName;
 }
 
 // The typed resolution metadata a non-matched occurrence contributes to its
@@ -72,7 +137,8 @@ function resolutionWarningFields(
     };
   }
   return {
-    message: `${name} was imported without a catalog match.`,
+    message: match.issue ? `${name} — ${match.issue}` : `${name} was imported without a catalog match.`,
+    ...(match.issue && { code: "oec-unresolved" }),
     rawName: name,
     suggestions: match.suggestions,
     resolutionKind: "unmatched",
@@ -121,8 +187,8 @@ export function parseProgramJson(input: string, profileSnapshot?: ProfileDocumen
   return normalizePayload(result.value, profileSnapshot, aliases, userExercises, matchContext);
 }
 
-export function normalizePayload(payload: ImportPayload, profileSnapshot?: ProfileDocument, aliases: AliasDocument[] = [], userExercises: UserExerciseDocument[] = [], matchContext?: MatchExerciseContext): ImportReview {
-  const matchInputs: MatchInputs = { aliases, userExercises, matchContext };
+export function normalizePayload(payload: ImportPayload, profileSnapshot?: ProfileDocument, aliases: readonly IdentityAlias[] = [], userExercises: readonly UserExerciseDocument[] = [], matchContext?: MatchExerciseContext, editingDay?: ProgramDay): ImportReview {
+  const matchInputs: MatchInputs = { aliases, userExercises, matchContext, editingDay };
   const warnings: ImportWarning[] = [];
   diagnoseDiscardedContent(payload, warnings);
   const now = new Date().toISOString();
@@ -607,7 +673,7 @@ function normalizeExercise(exercise: ImportPayload, path: string, warnings: Impo
       message: `Exercise name is missing; using \"${name}\".`,
     });
   }
-  const match = runMatch(name, matchInputs);
+  const match = runMatch(name, matchInputs, exercise);
   const tags = isRecord(exercise.tags)
     ? {
         primary: stringArray(exercise.tags.primary),
@@ -633,7 +699,7 @@ function normalizeExercise(exercise: ImportPayload, path: string, warnings: Impo
 
   const result: WithVariants = {
     id: exerciseId,
-    name,
+    name: displayName(name, match),
     canonicalExerciseId: match.kind === "matched" ? match.item.id : undefined,
     sets: prescription.sets,
     reps: prescription.reps,
@@ -714,16 +780,21 @@ function parseVariants(
       };
     }
     let canonicalExerciseId: ID | undefined;
+    if (fields.name === undefined && (entry.oec !== undefined || entry.canonicalExerciseId != null)) {
+      // Never attach a different setup to an inherited name by accident.
+      fields.name = "Unnamed Exercise";
+    }
     const hasName = fields.name !== undefined;
-    if (hasName) {
-      const match = runMatch(fields.name!, matchInputs);
+    if (fields.name !== undefined) {
+      const match = runMatch(fields.name, matchInputs, entry);
       if (match.kind === "matched") {
         canonicalExerciseId = match.item.id;
+        fields.name = displayName(fields.name, match);
       } else {
         warnings.push({
           path: `${basePath}.variants.${variantIndex}`,
           targetId,
-          ...resolutionWarningFields(fields.name!, match),
+          ...resolutionWarningFields(fields.name, match),
           sectionType,
         });
       }

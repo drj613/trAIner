@@ -1,5 +1,6 @@
 import { exerciseCatalog, type ExerciseCatalogItem } from "./exercises";
-import { similarity } from "./normalize";
+import { oecCodeInput, oecForCode, oecForItem, oecForName, readOecReference, type OecEntry } from "./oec";
+import { normalizeExerciseName, similarity } from "./normalize";
 import {
   prepareImportName,
   resolveExerciseIdentity,
@@ -15,18 +16,18 @@ import {
 } from "./registries";
 import type { AliasDocument, ExerciseSuggestion, UserExerciseDocument } from "@/lib/programs/types";
 
-export type MatchVia = "canonical" | "alias" | "normalized" | "user-alias" | "user-exercise";
+export type MatchVia = "canonical" | "alias" | "normalized" | "user-alias" | "user-exercise" | "oec";
 
 export type MatchResult =
-  | { kind: "matched"; item: ExerciseCatalogItem; via: MatchVia }
+  | { kind: "matched"; item: ExerciseCatalogItem; via: MatchVia; oec?: OecEntry }
   | {
       kind: "underspecified";
-      movementId: string;
+      movementId?: string;
       candidates: ExerciseSuggestion[];
       matchedModifierIds: string[];
       nonIdentityAnnotations: string[];
     }
-  | { kind: "unmatched"; suggestions: ExerciseSuggestion[]; nonIdentityAnnotations: string[] };
+  | { kind: "unmatched"; suggestions: ExerciseSuggestion[]; nonIdentityAnnotations: string[]; issue?: string };
 
 export type MatchExerciseContext = Pick<
   ExerciseIdentityContext,
@@ -56,11 +57,44 @@ function userExToItem(ex: UserExerciseDocument): ExerciseCatalogItem {
   };
 }
 
+function cannotBind(issue: string): MatchResult {
+  return { kind: "unmatched", suggestions: [], nonIdentityAnnotations: [], issue };
+}
+
+/** A code is scoped to the app's release. It can suggest several concrete
+ * setups but a shared code alone never chooses a weight history. */
+function codeMatch(
+  code: string, context: ExerciseIdentityContext, named?: string, versionId?: string,
+): MatchResult {
+  const candidates = oecForCode(code).flatMap(entry => {
+    const item = context.catalogById.get(entry.id);
+    return item && oecForItem(item) === entry ? [{ entry, item }] : [];
+  });
+  if (!candidates.length) return cannotBind("Unknown or unsupported OEC code. Choose a concrete exercise.");
+  const owners = named ? oecForName(named) : undefined;
+  const compatible = candidates.filter(({ entry }) =>
+    (!versionId || entry.id === versionId) &&
+    (!owners || owners.some(owner => owner.id === entry.id ||
+      (versionId && owner.id === owner.preferredId && owner.id === entry.preferredId))),
+  );
+  if (!compatible.length) return cannotBind("OEC reference and exercise name or setup disagree. Choose the intended version.");
+  const [{ entry, item }] = compatible;
+  if (compatible.length === 1 && entry.precision === "specified" &&
+    !context.normalizationOverrides.some(o => o.targetKind === "exercise-id" && o.targetValue === item.id)) {
+    return { kind: "matched", item, via: "oec", oec: entry };
+  }
+  return {
+    kind: "underspecified", matchedModifierIds: [], nonIdentityAnnotations: [],
+    candidates: compatible.map(({ item }) => ({ exerciseId: item.id, name: item.name, score: 1 })),
+  };
+}
+
 export function matchExercise(
   name: string,
   userAliases: readonly (AliasDocument | IdentityAlias)[] = [],
   userExercises: readonly UserExerciseDocument[] = [],
   matchContext: MatchExerciseContext = defaultMatchContext,
+  reference?: unknown,
 ): MatchResult {
   const context: ExerciseIdentityContext = {
     ...matchContext,
@@ -73,6 +107,49 @@ export function matchExercise(
     { kind: "catalog-reference", canonicalExerciseId: name },
     context,
   );
+  // Only new input enters this path. Stored name-only history and v10 restore
+  // continue to use the original identity resolver and its original aliases.
+  const code = oecCodeInput(name);
+  if (code !== undefined && !oecForCode(code).length) return cannotBind("Unknown or unsupported OEC code. Choose a concrete exercise.");
+  const ref = readOecReference(reference);
+  if (reference !== undefined && !ref) return cannotBind("Unknown OEC release or invalid reference. Check the exercise.");
+  if (ref && code !== undefined && code.toUpperCase() !== ref.code) {
+    return cannotBind("OEC code and reference disagree. Choose the intended version.");
+  }
+  if (ref && directIdentity.concreteExerciseId) {
+    if (ref.versionId && ref.versionId !== directIdentity.concreteExerciseId) {
+      return cannotBind("OEC reference and exercise ID disagree. Choose the intended version.");
+    }
+    return codeMatch(ref.code, context, undefined, directIdentity.concreteExerciseId);
+  }
+  // A validated draft can carry the literal title of a concrete record
+  // containing "or". Free text without a version still needs a choice.
+  if (ref?.versionId) {
+    return codeMatch(ref.code, context, code === undefined ? name : undefined, ref.versionId);
+  }
+  const userDecision = context.aliases.some(a => normalizeExerciseName(a.normalizedAlias || a.alias) === prepared.normalizedName)
+    || context.normalizationOverrides.some(o => o.targetKind === "normalized-name" &&
+      normalizeExerciseName(o.targetValue) === prepared.normalizedName);
+  const explicitCustom = context.userExercises.find(e => e.id === name);
+  if (explicitCustom && !directIdentity.concreteExerciseId) {
+    return { kind: "matched", item: userExToItem(explicitCustom), via: "user-exercise" };
+  }
+  if (!directIdentity.concreteExerciseId && !userDecision && !prepared.hasAlternative) {
+    const custom = context.userExercises.filter(e => normalizeExerciseName(e.name) === prepared.normalizedName);
+    if (custom.length === 1 && (code !== undefined || ref || oecForName(name).length)) {
+      return { kind: "matched", item: userExToItem(custom[0]), via: "user-exercise" };
+    }
+    if (code !== undefined) return codeMatch(code, context);
+    if (ref && !context.disambiguations.has(prepared.normalizedName)) return codeMatch(ref.code, context, name);
+    const [owner, ...others] = oecForName(name);
+    const item = owner && context.catalogById.get(owner.id);
+    if (item && !others.length && oecForItem(item) === owner &&
+      !context.disambiguations.has(prepared.normalizedName) &&
+      !context.normalizationOverrides.some(o => o.targetKind === "exercise-id" && o.targetValue === item.id)) {
+      const via = normalizeExerciseName(item.name) === prepared.normalizedName ? "normalized" : "alias";
+      return { kind: "matched", item, via, oec: owner };
+    }
+  }
   const identity = directIdentity.concreteExerciseId
     ? directIdentity
     : resolveExerciseIdentity({ kind: "import-name", name }, context);

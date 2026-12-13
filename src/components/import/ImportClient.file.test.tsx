@@ -16,6 +16,9 @@ jest.mock("@/components/app/LocalDataProvider", () => ({
 jest.mock("@/lib/storage/aliasRepo", () => ({
   aliasRepo: { list: (...args: unknown[]) => mockAliasList(...args), saveMany: (...args: unknown[]) => mockAliasSaveMany(...args) },
 }));
+jest.mock("@/lib/storage/normalizationOverrideRepo", () => ({
+  normalizationOverrideRepo: { list: jest.fn().mockResolvedValue([]) },
+}));
 jest.mock("@/lib/storage/userExerciseRepo", () => ({
   userExerciseRepo: { list: (...args: unknown[]) => mockUserExerciseList(...args), save: jest.fn() },
 }));
