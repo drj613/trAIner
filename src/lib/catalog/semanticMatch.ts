@@ -24,6 +24,25 @@ const PHRASE_REPLACEMENTS: readonly [RegExp, string][] = [
   [/\bconventional barbell deadlifts?\b/g, "barbell deadlift"],
 ];
 
+const RELAXABLE_MODIFIERS: readonly {
+  tokens: readonly string[];
+  conflicts?: readonly string[];
+}[] = [
+  { tokens: ["paused"] },
+  { tokens: ["pause"] },
+  { tokens: ["tempo"] },
+  { tokens: ["eccentric"] },
+  { tokens: ["slow"] },
+  { tokens: ["controlled"] },
+  { tokens: ["strict"] },
+  { tokens: ["standing"], conflicts: ["seated", "lying", "supine", "prone", "kneeling", "incline", "decline"] },
+  { tokens: ["flat"], conflicts: ["incline", "decline", "standing", "seated"] },
+  { tokens: ["lean", "away"], conflicts: ["seated", "lying", "incline", "decline", "bent"] },
+  { tokens: ["leaning"], conflicts: ["seated", "lying", "incline", "decline", "bent"] },
+  { tokens: ["pronated", "grip"], conflicts: ["supinated", "underhand", "neutral", "neutralgrip", "reverse"] },
+  { tokens: ["pronated"], conflicts: ["supinated", "underhand", "neutral", "neutralgrip", "reverse"] },
+];
+
 const TOKEN_SYNONYMS: Record<string, string> = {
   db: "dumbbell",
   dumbbells: "dumbbell",
@@ -144,6 +163,18 @@ export function semanticKey(value: string): string {
   return semanticTokens(value).join("|");
 }
 
+export function semanticSimilarity(left: string, right: string): number {
+  const leftTokens = new Set(semanticTokens(left));
+  const rightTokens = new Set(semanticTokens(right));
+  if (leftTokens.size === 0 || rightTokens.size === 0) return 0;
+  let intersection = 0;
+  for (const token of leftTokens) {
+    if (rightTokens.has(token)) intersection += 1;
+  }
+  const union = new Set([...leftTokens, ...rightTokens]).size;
+  return union === 0 ? 0 : intersection / union;
+}
+
 type SemanticIndex = {
   exact: Map<string, ExerciseCatalogItem[]>;
   stripped: Map<string, ExerciseCatalogItem[]>;
@@ -245,6 +276,18 @@ function resolveBucket(
   return { item: preferred, oec: oecForItem(preferred) };
 }
 
+function lookupExactTiers(
+  key: string,
+  index: SemanticIndex,
+  catalogById: ReadonlyMap<string, ExerciseCatalogItem>,
+): { item: ExerciseCatalogItem; oec?: OecEntry } | undefined {
+  return (
+    resolveBucket(index.exact.get(key), catalogById) ??
+    resolveBucket(index.stripped.get(key), catalogById) ??
+    resolveBucket(index.withEquipment.get(key), catalogById)
+  );
+}
+
 /**
  * Deterministic, order-independent semantic match over the catalog and OEC
  * preferred groups. Resolves only when the canonicalized token multiset maps
@@ -255,14 +298,48 @@ export function semanticMatchExercise(
   catalogById: ReadonlyMap<string, ExerciseCatalogItem>,
   disambiguations: ReadonlyMap<string, DisambiguationRule>,
 ): { item: ExerciseCatalogItem; oec?: OecEntry } | undefined {
-  const key = semanticKey(preparedNormalizedName);
+  const tokens = semanticTokens(preparedNormalizedName);
+  const key = tokens.join("|");
   if (!key) return undefined;
-  if (getUnderspecifiedKeys(disambiguations).has(key)) return undefined;
+  const underspecified = getUnderspecifiedKeys(disambiguations);
+  if (underspecified.has(key)) return undefined;
 
   const index = getIndex(catalogById);
-  return (
-    resolveBucket(index.exact.get(key), catalogById) ??
-    resolveBucket(index.stripped.get(key), catalogById) ??
-    resolveBucket(index.withEquipment.get(key), catalogById)
-  );
+  const direct = lookupExactTiers(key, index, catalogById);
+  if (direct) return direct;
+
+  // Bare "Weighted Dip(s)" corresponds to OEC SDA1.LDAW ("weighted tricep dips").
+  if (key === "dip|weighted") {
+    const weightedDip = lookupExactTiers("dip|triceps|weighted", index, catalogById);
+    if (weightedDip) return { item: weightedDip.item };
+  }
+
+  // Tier 3: relax non-equipment execution/posture modifiers when no dedicated
+  // catalog variation exists. Keep `oec` unset so displayName preserves the
+  // athlete's more specific variation wording (e.g. "Lean-Away ...", "Paused ...").
+  const remaining = new Set(tokens);
+  const conflictGuards = new Set<string>();
+  let relaxed = false;
+  for (const rule of RELAXABLE_MODIFIERS) {
+    if (rule.tokens.every((token) => remaining.has(token))) {
+      for (const token of rule.tokens) remaining.delete(token);
+      for (const conflict of rule.conflicts ?? []) conflictGuards.add(conflict);
+      relaxed = true;
+    }
+  }
+  if (!relaxed || remaining.size < 2) return undefined;
+
+  const relaxedKey = [...remaining].sort().join("|");
+  if (underspecified.has(relaxedKey)) return undefined;
+
+  const fallback = lookupExactTiers(relaxedKey, index, catalogById);
+  if (!fallback) return undefined;
+
+  if (conflictGuards.size > 0) {
+    const targetTokens = new Set(semanticTokens(fallback.item.name));
+    for (const conflict of conflictGuards) {
+      if (targetTokens.has(conflict)) return undefined;
+    }
+  }
+  return { item: fallback.item };
 }

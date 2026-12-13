@@ -20,6 +20,13 @@ describe("semantic exercise matching", () => {
     ["Conventional Barbell Deadlift", "barbell-deadlift"],
     ["Seated Machine Leg Curl", "seated-leg-curl"],
     ["Seated Machine Hip Abduction", "seated-hip-abduction"],
+    ["Seated Hip Abduction Machine", "seated-hip-abduction"],
+    ["Machine Preacher Curl", "machine-preacher-curls"],
+    ["Standing Cable Hip Abduction", "cable-hip-abduction"],
+    ["Weighted Dip", "weighted-tricep-dips"],
+    ["Weighted Paused Push-Up", "weighted-push-ups"],
+    ["Lean-Away Dumbbell Lateral Raise", "lateral-raise-dumbbell"],
+    ["Paused Barbell Bench Press", "barbell-bench-press"],
     ["Bodyweight 90/90 Hip Switch", "90-90-hip-switch"],
     ["Bodyweight Single-Leg Glute Bridge", "single-leg-glute-bridge"],
     ["Bodyweight Bird Dog", "bird-dog"],
@@ -68,7 +75,8 @@ describe("semantic exercise matching", () => {
     "Backward Sled Drag",
     "Bodyweight Bulgarian Split Squat",
     "Barbell Bulgarian Split Squat",
-    "Weighted Paused Push-Up",
+    "Standing Lateral Raise",
+    "Paused Back Squat",
     "Machine Hip Thrust or Barbell Hip Thrust",
   ])("does not falsely auto-match distinct or absent lift %s", (name) => {
     expect(matchExercise(name).kind).toBe("unmatched");
@@ -117,21 +125,38 @@ describe("semantic exercise matching", () => {
 ### Strength
 - Machine Hip Thrust | 4x8-10 | 2 RIR | 2-3 min
 - Barbell Romanian Deadlift | 3x8-10 | 2 RIR | 2-3 min
+- Weighted Dip | 3x8-12 | 2 RIR
+- Weighted Paused Push-Up | 3x8-12
 ### Hypertrophy
 - Seated Machine Leg Curl | 3x10-15 | 90s
-- Dumbbell Lateral Raise | 3x12-20 | 60s`;
+- Seated Hip Abduction Machine | 2x15-25
+- Standing Cable Hip Abduction | 2x15-20
+- Machine Preacher Curl | 4x10-15
+- Lean-Away Dumbbell Lateral Raise | 3x12-18`;
     const { program, warnings } = parseRoutine(source);
     expect(warnings).toEqual([]);
     const exercises = program.days[0].sections.flatMap((s) => s.groups.flatMap((g) => g.exercises));
     expect(exercises.map((e) => e.canonicalExerciseId)).toEqual([
       "hip-thrust-machine",
       "romanian-deadlift-barbell",
+      "weighted-tricep-dips",
+      "weighted-push-ups",
       "seated-leg-curl",
+      "seated-hip-abduction",
+      "cable-hip-abduction",
+      "machine-preacher-curls",
       "lateral-raise-dumbbell",
     ]);
+    // Relaxed modifier matches keep the athlete's descriptive variation wording.
+    expect(exercises[2].name).toBe("Weighted Dip");
+    expect(exercises[3].name).toBe("Weighted Paused Push-Up");
+    expect(exercises[6].name).toBe("Standing Cable Hip Abduction");
+    expect(exercises[8].name).toBe("Lean-Away Dumbbell Lateral Raise");
     expect(exercises[0].tags.primary).toEqual(expect.arrayContaining(["glutes"]));
     expect(exercises[1].tags.primary).toEqual(expect.arrayContaining(["glutes", "hamstrings"]));
-    expect(exercises[2].tags.primary).toEqual(expect.arrayContaining(["hamstrings"]));
-    expect(exercises[3].tags.primary.length).toBeGreaterThan(0);
+    expect(exercises[2].tags.primary).toEqual(expect.arrayContaining(["triceps"]));
+    expect(exercises[3].tags.primary).toEqual(expect.arrayContaining(["chest"]));
+    expect(exercises[7].tags.primary).toEqual(expect.arrayContaining(["biceps"]));
+    expect(exercises[8].tags.primary.length).toBeGreaterThan(0);
   });
 });

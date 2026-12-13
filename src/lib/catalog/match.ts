@@ -1,7 +1,7 @@
 import { exerciseCatalog, type ExerciseCatalogItem } from "./exercises";
 import { oecCodeInput, oecForCode, oecForItem, oecForName, readOecReference, type OecEntry } from "./oec";
 import { normalizeExerciseName, similarity } from "./normalize";
-import { semanticMatchExercise } from "./semanticMatch";
+import { semanticMatchExercise, semanticSimilarity } from "./semanticMatch";
 import {
   prepareImportName,
   resolveExerciseIdentity,
@@ -186,6 +186,23 @@ export function matchExercise(
             : prepareImportName(item.name, context.disambiguations).normalizedName === prepared.normalizedName
               ? "normalized"
               : "alias";
+      // Prefer an unambiguous OEC-aware semantic match over an unapproved
+      // legacy catalog alias (which can be less specific or mismatched, e.g.
+      // "Machine Preacher Curl" aliased onto barbell "Preacher Curl").
+      if (via === "alias" && catalogItem && !prepared.hasAlternative) {
+        const semantic = semanticMatchExercise(prepared.normalizedName, matchContext.catalogById, context.disambiguations);
+        if (semantic) {
+          const overridden = context.normalizationOverrides.some(
+            (override) => override.targetKind === "exercise-id" && override.targetValue === semantic.item.id,
+          );
+          return {
+            kind: "matched",
+            item: semantic.item,
+            via: "normalized",
+            ...(semantic.oec && !overridden ? { oec: semantic.oec } : {}),
+          };
+        }
+      }
       return { kind: "matched", item, via };
     }
   }
@@ -208,7 +225,7 @@ export function matchExercise(
   return {
     kind: "unmatched",
     suggestions: [...matchContext.catalogById.values()]
-      .map((item) => ({ exerciseId: item.id, name: item.name, score: similarity(name, item.name) }))
+      .map((item) => ({ exerciseId: item.id, name: item.name, score: Math.max(similarity(name, item.name), semanticSimilarity(name, item.name)) }))
       .filter((suggestion) => suggestion.score > 0)
       .sort((left, right) => right.score - left.score)
       .slice(0, 3),
