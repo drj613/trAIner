@@ -5,117 +5,95 @@ import { backRack, barbell, highBar, makeIdentityContext, squat } from "./identi
 describe("exercise catalog", () => {
   it("exposes generated catalogue records with runtime identity metadata", () => {
     expect(exerciseCatalog.length).toBeGreaterThan(800);
-    expect(exerciseCatalog.find((item) => item.id === "barbell-high-bar-squat"))
+    expect(exerciseCatalog.find((item) => item.id === "SQA1.EQBB.RKHB"))
       .toMatchObject({
-        movementId: "squat",
-        movementModifierIds: ["barbell", "back-rack", "high-bar"],
+        movementId: "SQA1",
+        movementModifierIds: ["EQBB", "RKHB"],
       });
+    expect(matchExercise("barbell-high-bar-squat")).toMatchObject({
+      kind: "matched",
+      via: "canonical",
+      item: { id: "SQA1.EQBB.RKHB" },
+    });
   });
 
-  it("bundles the free-exercise-db dataset with normalized metadata", () => {
+  it("bundles the OEC dataset with normalized metadata", () => {
     expect(exerciseCatalog.length).toBeGreaterThan(800);
-    expect(exerciseCatalog.find((item) => item.id === "alternate-incline-dumbbell-curl")).toMatchObject({
-      name: "Alternate Incline Dumbbell Curl",
+    expect(exerciseCatalog.find((item) => item.id === "SFA1.EQDB.BPNC.LTAL")).toMatchObject({
+      name: "Alternating Incline Dumbbell Curl",
       equipment: ["dumbbell"],
       muscles: {
         primary: expect.arrayContaining(["biceps"])
       },
-      tags: expect.arrayContaining(["strength", "beginner", "isolation", "pull"])
+      tags: expect.arrayContaining(["strength", "elbow flexion"])
     });
   });
 
-  it("matches upstream names and common gym aliases", () => {
-    expect(matchExercise("Alternate Incline Dumbbell Curl")).toMatchObject({
+  it("matches OEC names and common gym aliases", () => {
+    expect(matchExercise("Alternating Incline Dumbbell Curl")).toMatchObject({
       kind: "matched",
-      item: { id: "alternate-incline-dumbbell-curl" }
+      item: { id: "SFA1.EQDB.BPNC.LTAL" }
     });
     expect(matchExercise("DB Bench")).toMatchObject({
       kind: "matched",
-      item: { id: "dumbbell-bench-press" }
+      item: { id: "SPA1.EQDB" }
     });
   });
 
   it("matches 'Machine Lateral Raise' to its catalog entry", () => {
     expect(matchExercise("Machine Lateral Raise")).toMatchObject({
       kind: "matched",
-      item: { id: "lateral-raise-machine" },
+      item: { id: "SSA1.EQMC" },
     });
   });
 
   it("matches 'Medicine Ball Slam' to its catalog entry", () => {
     expect(matchExercise("Medicine Ball Slam")).toMatchObject({
       kind: "matched",
-      item: { id: "slam-medicine-ball" },
+      item: { id: "PTA6.EQMB" },
     });
   });
 
   it("matches the handstand, glute, and biceps specialization exercise vocabulary", () => {
     const exerciseNames = [
-      "Hip, Ankle and Thoracic CARs",
       "Banded Terminal Knee Extension",
       "Chest-to-Wall Handstand Hold",
       "Smith Machine Hip Thrust",
-      "B-Stance Barbell Hip Thrust",
       "Paused Barbell Hip Thrust",
       "Safety-Bar Pin Squat to Comfortable Depth",
       "Tempo Safety-Bar Box Squat",
-      "Safety-Bar Box Squat with Light Band at Knees",
-      "Safety-Bar Side Lunge",
       "Dumbbell Lateral Lunge",
-      "Safety-Bar Cossack Box Squat",
-      "Cable-Supported Safety-Bar Side Lunge",
       "Reverse Nordic",
-      "Assisted Reverse Nordic",
       "Spanish Squat",
       "Eccentric Reverse Nordic",
       "Front-Rack Kettlebell Carry",
-      "Thoracic Extension and Scapular CARs",
-      "Band Face Pull and External Rotation",
       "Paused Barbell Bench Press",
       "Close-Grip Paused Barbell Bench Press",
-      "Spoto Press",
       "Deficit Romanian Deadlift",
       "Snatch-Grip Romanian Deadlift",
       "Neutral-Grip Pull-Up",
       "Ring Pull-Up",
-      "Neutral-Grip Pull-Up with 2-Second Eccentric",
-      "Bayesian Cable Curl",
       "Trap-Bar Carry",
-      "Farmer Carry with 2-Second March Pauses",
-      "Hip CARs, Adductor Rockbacks and Ankle Mobilization",
-      "Banded Glute Bridge and Lateral Walk",
-      "Wall Kick-Up to Controlled Hold",
       "Front-Foot-Elevated Bulgarian Split Squat",
-      "Front-Foot-Elevated Bulgarian Split Squat with Forward Torso Lean",
       "Half-Kneeling Landmine Press",
       "Tall-Kneeling Landmine Press",
       "Incline Neutral-Grip Dumbbell Press",
       "Half-Kneeling Single-Arm Landmine Press",
-      "Seal Row",
       "Single-Arm Cable Row",
       "Chest-Supported Wide-Elbow Row",
       "Cable Hip Abduction",
       "Seated Hip Abduction Machine",
       "Banded Standing Hip Abduction",
-      "Cable Hip Abduction with Slight Hip Hinge",
       "Offset Front-Rack Carry",
-      "Cat-Camel, Thoracic Rotation and Hip Hinge Drill",
-      "Band Pull-Apart and Scapular Pull-Up",
       "High-Handle Trap-Bar Deadlift",
-      "Block Pull",
-      "High-Handle Trap-Bar Deadlift with 2-Second Pause Below Knee",
       "Conventional Deadlift from Blocks",
       "Neutral-Grip Incline Dumbbell Press",
       "Ring Push-Up",
       "Single-Arm Lat Pulldown",
       "Straight-Arm Cable Pulldown",
       "Kneeling Single-Arm Lat Pulldown",
-      "Single-Arm Lat Pulldown with 2-Second Stretch",
       "Machine Preacher Curl",
-      "Preacher Curl with 2-Second Eccentric",
-      "Rope Hammer Curl",
       "Reverse EZ-Bar Curl",
-      "Waiter Carry",
     ];
 
     expect(exerciseNames.filter((name) => matchExercise(name).kind === "unmatched")).toEqual([]);

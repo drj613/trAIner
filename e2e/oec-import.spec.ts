@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import type { ProgramDocument } from "../src/lib/programs/types";
 
-test("pasted OEC aliases keep their setup IDs and an ambiguous code needs a choice", async ({ page }) => {
+test("pasted OEC names, codes, and legacy IDs map to OEC codes while underspecified names need a choice", async ({ page }) => {
   const input = [
-    { name: "BB Curl" }, { name: "Curl – Barbell" }, { name: "CCA1" }, { name: "SHA1.EQBB.EXCN" },
+    { name: "BB Curl" },
+    { name: "Curl – Barbell" },
+    { name: "Back Squat" },
+    { name: "SHA1.EQBB.EXCN" },
     { name: "Barbell Curl", canonicalExerciseId: "biceps-curls-with-barbell" },
   ];
   const routine = {
@@ -18,13 +21,13 @@ test("pasted OEC aliases keep their setup IDs and an ambiguous code needs a choi
   await page.locator("textarea").fill(JSON.stringify(routine));
   await page.getByRole("button", { name: /validate/i }).click();
 
-  const choice = page.getByLabel("Choose version for CCA1", { exact: true });
+  const choice = page.getByLabel("Choose version for Back Squat", { exact: true });
   const review = page.getByRole("button", { name: /review import/i });
   await expect(choice).toHaveValue("");
-  await expect(choice.getByRole("option", { name: /4-count burpees/i })).toHaveCount(1);
+  await expect(choice.getByRole("option", { name: /Barbell High-Bar Back Squat/i })).toHaveCount(1);
   await expect(review).toBeDisabled();
-  await choice.selectOption({ label: "Burpee" });
-  await expect(choice).toHaveValue("burpee");
+  await choice.selectOption("SQA1.EQBB.RKHB");
+  await expect(choice).toHaveValue("SQA1.EQBB.RKHB");
   await review.click();
   await expect(page.getByText(/5 exercises mapped to catalog/i)).toBeVisible();
   await page.getByRole("button", { name: "Save program" }).click();
@@ -43,8 +46,14 @@ test("pasted OEC aliases keep their setup IDs and an ambiguous code needs a choi
     };
   }));
   expect(program.import?.rawJson).toEqual(routine);
-  const labels = ["Barbell Curl", "Barbell Curl", "Burpee", "Clean Deadlift", "Barbell Curl"];
-  const ids = ["barbell-curl", "curl-barbell", "burpee", "clean-deadlift", "biceps-curls-with-barbell"];
+  const labels = [
+    "Barbell Curl",
+    "Barbell Curl",
+    "Back Squat",
+    "Deadlift · Barbell · Clean Setup",
+    "Barbell Curl",
+  ];
+  const ids = ["SFA1.EQBB", "SFA1.EQBB", "SQA1.EQBB.RKHB", "SHA1.EQBB.EXCN", "SFA1.EQBB"];
   for (const day of [program.days[0], program.editing?.templateDays[0]]) {
     const exercises = day?.sections[0].groups.flatMap(group => group.exercises);
     expect(exercises?.map(ex => ex.canonicalExerciseId)).toEqual(ids);

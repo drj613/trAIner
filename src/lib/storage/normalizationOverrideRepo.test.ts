@@ -18,8 +18,8 @@ const FAKE_DATE_ONLY = [
 const validOverride: NormalizationOverrideSaveInput = {
   targetKind: "normalized-name",
   targetValue: "Hatfield Squat",
-  movementId: "squat",
-  movementModifierIds: ["barbell"],
+  movementId: "SQA1",
+  movementModifierIds: ["EQBB"],
 };
 
 type InvalidOverrideCase = {
@@ -40,18 +40,19 @@ function invalidOverrideInputs(): InvalidOverrideCase[] {
 
   return [
     { name: "unknown movement", input: input("missing-movement", []), expected: "Unknown movement: missing-movement" },
-    { name: "unknown modifier", input: input("squat", ["missing-modifier"]), expected: "Unknown modifier: missing-modifier" },
-    { name: "noncanonical order", input: input("squat", ["back-rack", "barbell"]), expected: "Modifier order is not canonical" },
-    { name: "missing implication", input: input("squat", ["barbell", "high-bar"]), expected: "Missing implied modifier: high-bar requires back-rack" },
-    { name: "exclusion conflict", input: input("squat", ["back-rack", "front-rack"]), expected: "Modifier exclusion conflict: back-rack/front-rack" },
-    { name: "exclusive-group conflict", input: input("squat", ["back-rack", "high-bar", "low-bar"]), expected: "Exclusive-group conflict: bar-height" },
-    { name: "exact allowlist miss", input: input("squat", ["pronated-grip"]), expected: "Modifier not allowed for movement: pronated-grip" },
+    { name: "unknown modifier", input: input("SQA1", ["missing-modifier"]), expected: "Unknown modifier: missing-modifier" },
+    { name: "duplicate modifier", input: input("SQA1", ["EQBB", "EQBB"]), expected: "Duplicate movement modifier" },
+    { name: "noncanonical order", input: input("SQA1", ["RKBR", "EQBB"]), expected: "Modifier order is not canonical" },
+    { name: "exclusive-group conflict (rack)", input: input("SQA1", ["RKBR", "RKFR"]), expected: "Exclusive-group conflict: RK" },
+    { name: "exclusive-group conflict (bar height)", input: input("SQA1", ["RKHB", "RKLB"]), expected: "Exclusive-group conflict: RK" },
+    { name: "exclusive-group conflict (equipment)", input: input("SQA1", ["EQBB", "EQDB"]), expected: "Exclusive-group conflict: EQ" },
+    { name: "exact allowlist miss", input: input("SQA1", ["GRPR"]), expected: "Modifier not allowed for movement: GRPR" },
     {
       name: "family maximum",
-      input: input("squat", ["barbell", "dumbbell", "kettlebell", "bodyweight", "paused"]),
-      expected: "Too many identity modifiers: squat",
+      input: input("SQA1", ["EQBB", "EQDB", "EQKB", "EQCB", "EQMC", "EQBW", "EQTB", "EQLM", "EQBD"]),
+      expected: "Too many identity modifiers: SQA1",
     },
-    { name: "null movement with modifiers", input: input(null, ["barbell"]), expected: "A standalone override cannot have movement modifiers" },
+    { name: "null movement with modifiers", input: input(null, ["EQBB"]), expected: "A standalone override cannot have movement modifiers" },
   ];
 }
 
@@ -90,7 +91,7 @@ describe("normalizationOverrideRepo", () => {
       second = await normalizationOverrideRepo.save({
         ...validOverride,
         targetValue: "hatfield squat",
-        movementModifierIds: ["barbell", "back-rack"],
+        movementModifierIds: ["EQBB", "RKBR"],
       });
     } finally {
       jest.useRealTimers();
@@ -104,9 +105,21 @@ describe("normalizationOverrideRepo", () => {
   it("uses a trimmed exercise id as the deterministic exercise target key", async () => {
     const saved = await normalizationOverrideRepo.save({
       targetKind: "exercise-id",
+      targetValue: " SQA1.EQBB.RKHB ",
+      movementId: "SQA1",
+      movementModifierIds: ["EQBB", "RKHB"],
+    });
+
+    expect(saved.id).toBe("exercise-id:SQA1.EQBB.RKHB");
+    expect(saved.targetValue).toBe("SQA1.EQBB.RKHB");
+  });
+
+  it("accepts a legacy redirected exercise id as an exercise-id target", async () => {
+    const saved = await normalizationOverrideRepo.save({
+      targetKind: "exercise-id",
       targetValue: " barbell-high-bar-squat ",
-      movementId: "squat",
-      movementModifierIds: ["barbell", "back-rack", "high-bar"],
+      movementId: "SQA1",
+      movementModifierIds: ["EQBB", "RKHB"],
     });
 
     expect(saved.id).toBe("exercise-id:barbell-high-bar-squat");
@@ -151,7 +164,7 @@ describe("normalizationOverrideRepo", () => {
     try {
       await normalizationOverrideRepo.save(validOverride);
       expect(listener).toHaveBeenCalledTimes(1);
-      await expect(committedRead).resolves.toMatchObject({ movementId: "squat" });
+      await expect(committedRead).resolves.toMatchObject({ movementId: "SQA1" });
     } finally {
       window.removeEventListener("trainer-exercise-identity-changed", listener);
     }

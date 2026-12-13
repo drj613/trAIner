@@ -1,7 +1,4 @@
-import importDisambiguationsArtifact from "./importDisambiguations.generated.json";
-import legacyRedirectsArtifact from "./legacyRedirects.generated.json";
-import modifiersArtifact from "./modifiers.generated.json";
-import movementsArtifact from "./movements.generated.json";
+import { oecLegacyRedirects, oecModifiers, oecMovements } from "./oec";
 
 export type GeneratedArtifact<T> = {
   schemaVersion: 1;
@@ -61,11 +58,6 @@ export type DisambiguationRule =
 
 export type ImportDisambiguation = Extract<DisambiguationRule, { kind: "underspecified-name" }>;
 
-type LegacyExerciseIdRedirect = {
-  fromExerciseId: string;
-  toExerciseId: string;
-};
-
 export function assertGeneratedArtifact<T>(
   artifact: unknown,
   artifactName: string,
@@ -83,19 +75,166 @@ export function assertGeneratedArtifact<T>(
   }
 }
 
-const generatedMovements: unknown = movementsArtifact;
-const generatedModifiers: unknown = modifiersArtifact;
-const generatedLegacyRedirects: unknown = legacyRedirectsArtifact;
-const generatedImportDisambiguations: unknown = importDisambiguationsArtifact;
+const BACK_SQUAT_CANDIDATES = ["SQA1.EQBB.RKBR", "SQA1.EQBB.RKHB", "SQA1.EQBB.RKLB"];
+const SQUAT_CANDIDATES = ["SQA1.EQBB.RKBR", "SQA1.EQBB.RKFR", "SQA1.EQBW", "SQA1.EQDB", "SQA1.EQKB"];
+const LATERAL_RAISE_CANDIDATES = ["SSA1.EQDB", "SSA1.EQCB", "SSA1.EQMC", "SSA1.EQBD"];
+const SPLIT_SQUAT_CANDIDATES = ["SLA2.EQBW", "SLA2.PRRF", "SLA2.EQDB"];
 
-assertGeneratedArtifact<MovementDefinition>(generatedMovements, "movement registry");
-assertGeneratedArtifact<MovementModifierDefinition>(generatedModifiers, "modifier registry");
-assertGeneratedArtifact<LegacyExerciseIdRedirect>(generatedLegacyRedirects, "legacy redirect registry");
-assertGeneratedArtifact<DisambiguationRule>(generatedImportDisambiguations, "import disambiguation registry");
+export const disambiguationRules: readonly DisambiguationRule[] = [
+  {
+    id: "back-squat-choice",
+    kind: "underspecified-name",
+    normalizedName: "back squat",
+    movementId: "SQA1",
+    candidateExerciseIds: BACK_SQUAT_CANDIDATES,
+    matchedModifierIds: ["EQBB", "RKBR"],
+  },
+  {
+    id: "barbell-back-squat-choice",
+    kind: "underspecified-name",
+    normalizedName: "barbell back squat",
+    movementId: "SQA1",
+    candidateExerciseIds: BACK_SQUAT_CANDIDATES,
+    matchedModifierIds: ["EQBB", "RKBR"],
+  },
+  {
+    id: "squat-choice",
+    kind: "underspecified-name",
+    normalizedName: "squat",
+    movementId: "SQA1",
+    candidateExerciseIds: SQUAT_CANDIDATES,
+    matchedModifierIds: [],
+  },
+  {
+    id: "squats-choice",
+    kind: "underspecified-name",
+    normalizedName: "squats",
+    movementId: "SQA1",
+    candidateExerciseIds: SQUAT_CANDIDATES,
+    matchedModifierIds: [],
+  },
+  {
+    id: "row-choice",
+    kind: "underspecified-name",
+    normalizedName: "row",
+    movementId: "SRA1",
+    candidateExerciseIds: ["SRA1.EQBB.BPBT", "SRA1.EQCB", "SRA1.EQDB", "SRA1.EQMC"],
+    matchedModifierIds: [],
+  },
+  {
+    id: "lateral-raise-choice",
+    kind: "underspecified-name",
+    normalizedName: "lateral raise",
+    movementId: "SSA1",
+    candidateExerciseIds: LATERAL_RAISE_CANDIDATES,
+    matchedModifierIds: [],
+  },
+  {
+    id: "lateral-raises-choice",
+    kind: "underspecified-name",
+    normalizedName: "lateral raises",
+    movementId: "SSA1",
+    candidateExerciseIds: LATERAL_RAISE_CANDIDATES,
+    matchedModifierIds: [],
+  },
+  {
+    id: "shoulder-press-choice",
+    kind: "underspecified-name",
+    normalizedName: "shoulder press",
+    movementId: "SVA1",
+    candidateExerciseIds: ["SVA1.EQBB", "SVA1.EQDB", "SVA1.EQCB", "SVA1.EQBD"],
+    matchedModifierIds: [],
+  },
+  {
+    id: "split-squat-choice",
+    kind: "underspecified-name",
+    normalizedName: "split squat",
+    movementId: "SLA2",
+    candidateExerciseIds: SPLIT_SQUAT_CANDIDATES,
+    matchedModifierIds: [],
+  },
+  {
+    id: "split-squats-choice",
+    kind: "underspecified-name",
+    normalizedName: "split squats",
+    movementId: "SLA2",
+    candidateExerciseIds: SPLIT_SQUAT_CANDIDATES,
+    matchedModifierIds: [],
+  },
+  {
+    id: "phrase-competition",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "competition",
+    annotation: "competition standard",
+    behavior: "strip",
+  },
+  {
+    id: "phrase-pain-free-depth-to-a",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "to a pain free depth",
+    annotation: "pain-free depth",
+    behavior: "strip",
+  },
+  {
+    id: "phrase-pain-free-depth-to",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "to pain free depth",
+    annotation: "pain-free depth",
+    behavior: "strip",
+  },
+  {
+    id: "phrase-pain-free-depth",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "pain free depth",
+    annotation: "pain-free depth",
+    behavior: "strip",
+  },
+  {
+    id: "phrase-pain-free",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "pain free",
+    annotation: "pain-free",
+    behavior: "strip",
+  },
+  {
+    id: "phrase-1-second-paused",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "1 second paused",
+    annotation: "1-second pause",
+    behavior: "paused-duration",
+  },
+  {
+    id: "phrase-2-second-paused",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "2 second paused",
+    annotation: "2-second pause",
+    behavior: "paused-duration",
+  },
+  {
+    id: "phrase-3-second-paused",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "3 second paused",
+    annotation: "3-second pause",
+    behavior: "paused-duration",
+  },
+  {
+    id: "phrase-5-second-paused",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "5 second paused",
+    annotation: "5-second pause",
+    behavior: "paused-duration",
+  },
+  {
+    id: "phrase-alternative-or",
+    kind: "non-identity-phrase",
+    normalizedPhrase: "or",
+    annotation: "alternative prescription",
+    behavior: "reject-alternative",
+  },
+];
 
-export const movementDefinitions: readonly MovementDefinition[] = generatedMovements.records;
-export const movementModifierDefinitions: readonly MovementModifierDefinition[] = generatedModifiers.records;
-export const disambiguationRules: readonly DisambiguationRule[] = generatedImportDisambiguations.records;
+export const movementDefinitions: readonly MovementDefinition[] = oecMovements;
+export const movementModifierDefinitions: readonly MovementModifierDefinition[] = oecModifiers;
 export const importDisambiguations: readonly ImportDisambiguation[] = disambiguationRules.filter(
   (rule): rule is ImportDisambiguation => rule.kind === "underspecified-name",
 );
@@ -117,16 +256,4 @@ export const disambiguationsByNormalizedName: ReadonlyMap<string, Disambiguation
     rule,
   ]),
 );
-export const legacyExerciseIdRedirects: ReadonlyMap<string, string> = new Map(
-  generatedLegacyRedirects.records.map((redirect) => [redirect.fromExerciseId, redirect.toExerciseId]),
-);
-
-export async function loadDisambiguationRules(
-  path = "src/lib/catalog/importDisambiguations.generated.json",
-): Promise<GeneratedArtifact<DisambiguationRule>> {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`Unable to load import disambiguations: ${response.status}`);
-  const artifact: unknown = await response.json();
-  assertGeneratedArtifact<DisambiguationRule>(artifact, "import disambiguation registry");
-  return artifact;
-}
+export const legacyExerciseIdRedirects: ReadonlyMap<string, string> = oecLegacyRedirects;

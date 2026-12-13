@@ -9,7 +9,7 @@ import { swapExercise } from "@/lib/workout/exerciseSwap";
 import { ExerciseReplaceSheet } from "./ExerciseReplaceSheet";
 
 const bench: ProgramExercise = {
-  id: "bench-slot", name: "Barbell Bench Press", canonicalExerciseId: "barbell-bench-press",
+  id: "bench-slot", name: "Barbell Bench Press", canonicalExerciseId: "SPA1.EQBB",
   load: "RPE 8", sets: 3, reps: "8",
   tags: { primary: ["chest"], secondary: [], incidental: [], modifiers: [] },
 };
@@ -24,12 +24,12 @@ const lastWorkout: WorkoutLogDocument = {
   id: "previous", programId: "my-plan", dayId: "day",
   performedAt: "2026-11-01T12:00:00Z", completedAt: "2026-11-01T13:00:00Z",
   entries: [
-    { exerciseId: "other-slot", canonicalExerciseId: "incline-dumbbell-bench-press", sets: [
+    { exerciseId: "other-slot", canonicalExerciseId: "SPA1.EQDB.BPNC", sets: [
       { setNumber: 1, weight: 15, unit: "kg", reps: 8 },
       { setNumber: 2, weight: 17.5, unit: "kg", reps: 7 },
       { setNumber: 3, rawCell: "skip" },
     ] },
-    { exerciseId: "some-slot", canonicalExerciseId: "machine-bench-press", sets: [
+    { exerciseId: "some-slot", canonicalExerciseId: "SPA1.EQMC", sets: [
       { setNumber: 1, weight: 80, reps: 10 },
     ] },
   ],
@@ -67,37 +67,37 @@ afterEach(resetDbConnection);
 test("same movement opens with familiar versions first and the last actual set for each", async () => {
   const { ui, user } = setup();
   await ui.findByText("Last set · 17.5 kg × 7");
-  const incline = ui.getByRole("button", { name: /Incline Dumbbell Bench Press.*17.5 kg × 7/ });
+  const incline = ui.getByRole("button", { name: /Dumbbell Incline Bench Press.*17.5 kg × 7/ });
   expect(ui.getByRole("button", { name: /Machine Bench Press.*80 lb × 10/ })).toBeInTheDocument();
   expect(ui.getAllByText("Barbell Bench Press")).toHaveLength(1);
   await user.selectOptions(ui.getByLabelText("Available equipment"), "dumbbell");
   const candidates = ui.getAllByRole("button", { pressed: false });
-  expect(candidates[0]).toHaveTextContent("Incline Dumbbell Bench Press");
+  expect(candidates[0]).toHaveTextContent("Dumbbell Incline Bench Press");
   expect(candidates[0]).toHaveTextContent(incline.textContent!);
   expect(candidates[1]).not.toHaveTextContent("Last set");
   expect(ui.queryByRole("button", { name: /Machine Bench Press/ })).toBeNull();
   await user.selectOptions(ui.getByLabelText("Primary muscle"), "quads");
-  expect(ui.queryByRole("button", { name: /Incline Dumbbell Bench Press/ })).toBeNull();
+  expect(ui.queryByRole("button", { name: /Dumbbell Incline Bench Press/ })).toBeNull();
 });
 
 test("does not carry the old prescription unless explicitly checked and resets that choice on a new pick", async () => {
   const { user, ui, onSelect } = setup();
-  await user.click(await ui.findByRole("button", { name: /Incline Dumbbell Bench Press/, pressed: false }));
+  await user.click(await ui.findByRole("button", { name: /Dumbbell Incline Bench Press/, pressed: false }));
   const keep = ui.getByRole("checkbox", { name: /Keep the original load \(RPE 8\)/ });
   expect(keep).not.toBeChecked();
   await user.click(keep);
-  await user.click(ui.getByRole("button", { name: /Machine Bench Press/, pressed: false }));
+  await user.click(ui.getByRole("button", { name: /^Machine Bench Press/, pressed: false }));
   expect(keep).not.toBeChecked();
   await user.click(ui.getByRole("button", { name: "Replace exercise" }));
-  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "machine-bench-press" }), false);
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "SPA1.EQMC" }), false);
   const [item, carry] = onSelect.mock.calls[0];
   const updated = swapExercise(day, bench.id, item, carry).sections[0].groups[0].exercises[0];
-  expect(updated).toMatchObject({ id: bench.id, canonicalExerciseId: "machine-bench-press", reps: "8", sets: 3 });
+  expect(updated).toMatchObject({ id: bench.id, canonicalExerciseId: "SPA1.EQMC", reps: "8", sets: 3 });
   expect(updated.load).toBeUndefined();
   expect(bench.load).toBe("RPE 8");
   await user.click(keep);
   await user.click(ui.getByRole("button", { name: "Replace exercise" }));
-  expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: "machine-bench-press" }), true);
+  expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: "SPA1.EQMC" }), true);
 });
 
 test("can look up alternatives but cannot relabel logged work", async () => {
@@ -111,22 +111,20 @@ test("can look up alternatives but cannot relabel logged work", async () => {
   expect(onClose).toHaveBeenCalled();
 });
 
-test("each alternate setup shows and selects only its own previous weight", async () => {
+test("each distinct version shows and selects only its own previous weight, including legacy redirects", async () => {
   await logRepo.save({
     ...lastWorkout, id: "another-setup", entries: [{
-      exerciseId: "other-incline", canonicalExerciseId: "incline-dumbbell-press",
+      exerciseId: "other-db-bench", canonicalExerciseId: "dumbbell-bench-press",
       sets: [{ setNumber: 1, weight: 60, reps: 5 }],
     }],
   });
   const { ui, user, onSelect } = setup();
   await ui.findByText("Last set · 17.5 kg × 7");
-  expect(ui.queryByText("Last set · 60 lb × 5")).toBeNull();
-  const setups = ui.getByRole("button", { name: "Other setups for Incline Dumbbell Bench Press" });
-  expect(setups).toHaveTextContent("1 logged");
-  await user.click(setups);
-  const alternate = ui.getByRole("button", { name: /^Incline Dumbbell Press .*60 lb × 5/ });
-  expect(alternate).not.toHaveTextContent("17.5 kg");
-  await user.click(alternate);
+  const incline = ui.getByRole("button", { name: /^Dumbbell Incline Bench Press .*17.5 kg × 7/ });
+  expect(incline).not.toHaveTextContent("60 lb");
+  const flatDb = ui.getByRole("button", { name: /^Dumbbell Bench Press .*60 lb × 5/ });
+  expect(flatDb).not.toHaveTextContent("17.5 kg");
+  await user.click(flatDb);
   await user.click(ui.getByRole("button", { name: "Replace exercise" }));
-  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "incline-dumbbell-press" }), false);
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "SPA1.EQDB" }), false);
 });

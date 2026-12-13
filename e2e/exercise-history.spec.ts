@@ -19,7 +19,7 @@ test("a deload keeps the previous weight for an unlisted exercise after import a
     title: "Training block", weeks: 2,
     days: [{ day: 1, title: "Upper", sections: [{ type: "strength", name: "Main", groups: [
       { type: "single", exercises: [{ name, sets: 1, reps: "8", unit: "kg", variants: [
-        { weeks: [2], reps: "5", load: "15" },
+        { weeks: [2], reps: "5", load: "RPE 6" },
       ] }] },
     ] }] }],
   }));
@@ -34,7 +34,7 @@ test("a deload keeps the previous weight for an unlisted exercise after import a
   await cell.blur();
   await finishWorkout(page, { review: false });
   await page.getByRole("button", { name: "Continue to next day" }).click();
-  await expect(page.locator(".wk-ex-rx").first()).toContainText("15");
+  await expect(page.locator(".wk-ex-rx").first()).toContainText("RPE 6");
   await page.reload();
   await openHistoryDrawer(page);
   const previous = page.getByRole("button", { name: "22.5 kg × 8" });

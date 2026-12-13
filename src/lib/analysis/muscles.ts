@@ -1,5 +1,5 @@
-import { exerciseCatalog, type ExerciseCatalogItem } from "@/lib/catalog/exercises";
-import { oecForItem } from "@/lib/catalog/oec";
+import { exerciseCatalog, oecCatalogItem, type ExerciseCatalogItem } from "@/lib/catalog/exercises";
+import { oecForItem, oecLegacyRedirects } from "@/lib/catalog/oec";
 import type { ProgramExercise } from "@/lib/programs/types";
 import type { MuscleGroup } from "./types";
 import { DEFAULT_SETS } from "./thresholds";
@@ -105,10 +105,16 @@ export function mapMuscleExpanded(label: string): MuscleGroup[] {
  * ids were merged), so there is nothing for it to find today.
  */
 export function lookupCatalogExercise(exercise: ProgramExercise): ExerciseCatalogItem | undefined {
-  if (exercise.canonicalExerciseId) {
-    return catalogIndex.get(exercise.canonicalExerciseId); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+  const rawId = exercise.canonicalExerciseId;
+  if (!rawId) return undefined;
+  const exact = catalogIndex.get(rawId); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+  if (exact) return exact;
+  const redirected = oecLegacyRedirects.get(rawId);
+  if (redirected) {
+    const resolved = catalogIndex.get(redirected); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+    return resolved ?? oecCatalogItem(redirected);
   }
-  return undefined;
+  return oecCatalogItem(rawId);
 }
 
 /**
@@ -170,11 +176,25 @@ const MOVEMENT_PATTERNS = new Map<string, CoreMovementPattern>([
   ["overhead-landmine-press", "vertical_push"],
 ]);
 
+const OEC_PATTERN_PREFIX: Record<string, CoreMovementPattern> = {
+  SQ: "squat",
+  SH: "hip_hinge",
+  SP: "horizontal_push",
+  SV: "vertical_push",
+  SR: "horizontal_pull",
+  SU: "vertical_pull",
+};
+
+function corePatternForMovement(movementId: string | undefined): CoreMovementPattern | undefined {
+  if (!movementId) return undefined;
+  return MOVEMENT_PATTERNS.get(movementId) ?? OEC_PATTERN_PREFIX[movementId.slice(0, 2)];
+}
+
 export function classifyMovement(catalogItem: ExerciseCatalogItem | undefined): MovementCategory {
   if (!catalogItem) return "other";
   const { movementId, movementPatterns: patterns } = catalogItem;
-  const pattern = movementId && MOVEMENT_PATTERNS.get(movementId);
-  if (pattern === "squat" || pattern === "hip_hinge" || movementId === "lunge-split-squat") return "legs";
+  const pattern = corePatternForMovement(movementId);
+  if (pattern === "squat" || pattern === "hip_hinge" || movementId === "lunge-split-squat" || movementId?.startsWith("SL")) return "legs";
   if (pattern === "horizontal_push" || pattern === "vertical_push") return "push";
   if (pattern === "horizontal_pull" || pattern === "vertical_pull") return "pull";
   if (patterns.includes("squat") || patterns.some(p => HINGE_PATTERNS.has(p))) return "legs";
@@ -215,9 +235,9 @@ export function detectMovementPatterns(
     return [...new Set(found)];
   }
 
-  const movement = catalogItem.movementId && MOVEMENT_PATTERNS.get(catalogItem.movementId);
+  const movement = corePatternForMovement(catalogItem.movementId);
   if (movement) return [movement];
-  if (catalogItem.movementId === "lunge-split-squat") return [];
+  if (catalogItem.movementId === "lunge-split-squat" || catalogItem.movementId?.startsWith("SL")) return [];
 
   const patterns = catalogItem.movementPatterns;
   const tags = catalogItem.tags;

@@ -1,25 +1,142 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, render, screen, waitFor, within, type RenderResult } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { deleteDB } from "idb";
+import { ExerciseNormalizationProvider, useExerciseNormalization } from "@/components/app/ExerciseNormalizationProvider";
+import { LocalDataProvider } from "@/components/app/LocalDataProvider";
+import { LibraryClient } from "@/components/catalog/LibraryClient";
+import { HistoryClient } from "@/components/workout/HistoryClient";
+import { WorkoutDayClient } from "@/components/workout/WorkoutDayClient";
+import { lookupCatalogExercise } from "@/lib/analysis/muscles";
 import { exportBackup, restoreBackup } from "@/lib/backup/backup";
+import { emptyTags, type ProgramDocument, type WorkoutLogDocument } from "@/lib/programs/types";
 import { DB_NAME, resetDbConnection } from "@/lib/storage/appDb";
 import { logRepo } from "@/lib/storage/logRepo";
 import {
   normalizationOverrideKey,
   normalizationOverrideRepo,
+  type NormalizationOverrideSaveInput,
 } from "@/lib/storage/normalizationOverrideRepo";
 import { programRepo } from "@/lib/storage/programRepo";
-import {
-  HATFIELD_ID,
-  hatfieldJoinsSquat,
-  logs,
-  program,
-  renderIdentityHarness,
-} from "./ExerciseIdentityIntegration.testFixtures";
 
 jest.mock("@/lib/analytics/analyticsSeam", () => ({
   trackWorkoutEvent: jest.fn().mockResolvedValue(undefined),
 }));
+
+const LEG_EXT_ID = "SKA1.EQMC";
+const HIGH_BAR_ID = "SQA1.EQBB.RKHB";
+
+const legExtJoinsSquat: NormalizationOverrideSaveInput = {
+  targetKind: "exercise-id",
+  targetValue: LEG_EXT_ID,
+  movementId: "SQA1",
+  movementModifierIds: ["EQMC"],
+};
+
+const program: ProgramDocument = {
+  id: "p1",
+  title: "Integration block",
+  source: "manual",
+  active: true,
+  days: [
+    {
+      id: "day-1",
+      dayNumber: 1,
+      title: "Lower",
+      sections: [
+        {
+          id: "s1",
+          name: "Main",
+          type: "strength",
+          groups: [
+            {
+              id: "g1",
+              type: "single",
+              exercises: [
+                { id: "e1", name: "Machine leg extension", sets: 3, reps: "5", canonicalExerciseId: LEG_EXT_ID, tags: emptyTags() },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  overrides: [],
+  createdAt: "2026-08-01T00:00:00.000Z",
+  updatedAt: "2026-08-01T00:00:00.000Z",
+};
+
+const logs: WorkoutLogDocument[] = [
+  {
+    id: "log-leg-ext",
+    programId: "p1",
+    dayId: "day-1",
+    performedAt: "2026-08-10T12:00:00.000Z",
+    performedDate: "2026-08-10",
+    entries: [
+      {
+        exerciseId: "e1",
+        exerciseName: "Machine leg extension",
+        canonicalExerciseId: LEG_EXT_ID,
+        sets: [{ setNumber: 1, weight: 315, reps: 5 }],
+      },
+    ],
+  } as WorkoutLogDocument,
+  {
+    id: "log-high-bar",
+    programId: "p1",
+    dayId: "day-1",
+    performedAt: "2026-08-12T12:00:00.000Z",
+    performedDate: "2026-08-12",
+    entries: [
+      {
+        exerciseId: "e-other-slot",
+        exerciseName: "Barbell high-bar back squat",
+        canonicalExerciseId: HIGH_BAR_ID,
+        sets: [{ setNumber: 1, weight: 225, reps: 3 }],
+      },
+    ],
+  } as WorkoutLogDocument,
+];
+
+function AnalysisProbe() {
+  const item = lookupCatalogExercise(program.days[0].sections[0].groups[0].exercises[0]);
+  return <span data-testid="analysis-metadata">{item ? item.muscles.primary.join(",") : "none"}</span>;
+}
+
+function IdentityVersionProbe() {
+  const { version, loaded } = useExerciseNormalization();
+  return (
+    <>
+      <span data-testid="identity-version">{version}</span>
+      <span data-testid="identity-loaded">{String(loaded)}</span>
+    </>
+  );
+}
+
+function renderIdentityHarness(): RenderResult {
+  return render(
+    <MemoryRouter initialEntries={["/programs/p1/days/day-1"]}>
+      <ExerciseNormalizationProvider>
+        <LocalDataProvider>
+          <IdentityVersionProbe />
+          <AnalysisProbe />
+          <div data-testid="all-time-surface">
+            <HistoryClient />
+          </div>
+          <div data-testid="library-surface">
+            <LibraryClient />
+          </div>
+          <div data-testid="today-surface">
+            <Routes>
+              <Route path="/programs/:id/days/:dayId" element={<WorkoutDayClient />} />
+            </Routes>
+          </div>
+        </LocalDataProvider>
+      </ExerciseNormalizationProvider>
+    </MemoryRouter>,
+  );
+}
 
 /**
  * Task 14's live-invalidation evidence. Four consumers, one provider, one
@@ -77,27 +194,27 @@ describe("exercise identity — one correction across every consumer", () => {
     await waitForHarness();
 
     // ── before ───────────────────────────────────────────────────────────────
-    // Two movements: Hatfield stands alone because it ships with no family,
-    // and the high-bar log is the `Squat` family on its own.
+    // Two movements: Machine leg extension belongs to Knee extension (`SKA1`),
+    // and the high-bar log belongs to Squat (`SQA1`).
     expect(allTime().getByText(/^2 movements · 2 workouts$/)).toBeInTheDocument();
 
-    // The library finds Hatfield, and it is an ordinary row — there is no
-    // family disclosure to open, because it belongs to no family. Muscle
-    // sections mount collapsed, so the section is opened the way a user opens
-    // it; it keeps that state across the correction below.
-    await user.type(library().getByPlaceholderText(/search exercises/i), "hatfield");
+    // The library finds Machine Leg Extension under its own movement, and
+    // there is no Squat family in the narrowed results. Muscle sections mount
+    // collapsed, so the section is opened the way a user opens it; it keeps
+    // that state across the correction below.
+    await user.type(library().getByPlaceholderText(/search exercises/i), "machine leg extension");
     const catalogue = within(library().getByRole("region", { name: "Catalogue" }));
     await user.click(catalogue.getByRole("button", { name: /^quads/ }));
-    expect(await catalogue.findByRole("button", { name: /Hatfield Squat/ })).toBeInTheDocument();
+    expect(await catalogue.findByRole("button", { name: /Machine Leg Extension/ })).toBeInTheDocument();
     expect(catalogue.queryByRole("button", { name: /^Squat movement, \d+ versions?$/ })).toBeNull();
 
     // The Today drawer shows the slot's own history and nothing else.
-    await user.click(screen.getByRole("button", { name: /history for hatfield squat/i }));
-    const drawer = await screen.findByRole("dialog", { name: /history for hatfield squat/i });
+    await user.click(screen.getByRole("button", { name: /history for machine leg extension/i }));
+    const drawer = await screen.findByRole("dialog", { name: /history for machine leg extension/i });
     expect(drawer).toHaveTextContent("315x5");
     expect(drawer).not.toHaveTextContent("225x3");
 
-    expect(screen.getByTestId("analysis-metadata")).toHaveTextContent("quads,glutes,adductors");
+    expect(screen.getByTestId("analysis-metadata")).toHaveTextContent("quads");
 
     const versionBefore = Number(screen.getByTestId("identity-version").textContent);
     const logReadsBefore = listSpy.mock.calls.length;
@@ -106,7 +223,7 @@ describe("exercise identity — one correction across every consumer", () => {
 
     // ── the one write ────────────────────────────────────────────────────────
     await act(async () => {
-      await normalizationOverrideRepo.save(hatfieldJoinsSquat);
+      await normalizationOverrideRepo.save(legExtJoinsSquat);
     });
 
     // ── after ────────────────────────────────────────────────────────────────
@@ -116,8 +233,8 @@ describe("exercise identity — one correction across every consumer", () => {
       expect(allTime().getByText(/^1 movement · 2 workouts$/)).toBeInTheDocument(),
     );
 
-    // The library now nests Hatfield under a family row it did not have, and
-    // the loose row is gone from the same open section.
+    // The library now nests Machine Leg Extension under the Squat family row it
+    // did not have in the same open section.
     await waitFor(() =>
       expect(catalogue.getByRole("button", { name: /^Squat movement, \d+ versions?$/ })).toBeInTheDocument(),
     );
@@ -128,7 +245,7 @@ describe("exercise identity — one correction across every consumer", () => {
 
     // Analysis deliberately does NOT move: a correction changes grouping, never
     // what an exercise trains.
-    expect(screen.getByTestId("analysis-metadata")).toHaveTextContent("quads,glutes,adductors");
+    expect(screen.getByTestId("analysis-metadata")).toHaveTextContent("quads");
 
     // ── exactly one refresh, and no log reload ───────────────────────────────
     expect(Number(screen.getByTestId("identity-version").textContent)).toBe(versionBefore + 1);
@@ -141,11 +258,11 @@ describe("exercise identity — one correction across every consumer", () => {
     // correction back out. The file is the only place it now exists, so any
     // regrouping after the restore can only have come from reading the
     // restored store — not from something left behind in memory.
-    await normalizationOverrideRepo.save(hatfieldJoinsSquat, { dispatch: false });
+    await normalizationOverrideRepo.save(legExtJoinsSquat, { dispatch: false });
     const file = await exportBackup();
     expect(file.normalizationOverrides).toHaveLength(1);
     await normalizationOverrideRepo.remove(
-      normalizationOverrideKey("exercise-id", HATFIELD_ID),
+      normalizationOverrideKey("exercise-id", LEG_EXT_ID),
       { dispatch: false },
     );
 

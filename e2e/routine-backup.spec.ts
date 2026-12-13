@@ -13,7 +13,7 @@ const ROUTINE = JSON.stringify({
         type: "strength",
         name: "Strength",
         groups: [{ type: "single", exercises: [{
-          name: "Bench Press", sets: 3, reps: "8", load: "60kg",
+          name: "Bench Press", sets: 3, reps: "8", load: "RPE 8",
           variants: [{ weeks: [2], reps: "10" }],
         }] }],
       }],
@@ -222,7 +222,7 @@ test("real backup restore keeps routine lineage, workout history, and prompt pre
   const effectiveReplacement = Array.isArray(editedDayOverride.replacement) ? editedDayOverride.replacement[0] : editedDayOverride.replacement;
   const editedSections = effectiveReplacement.sections as Array<{ groups: Array<{ exercises: Array<{ reps: string }> }> }>;
   expect(editedSections[0].groups[0].exercises[0].reps).toBe("12");
-  await expect(page.getByText(/3× 12 60kg/)).toBeVisible();
+  await expect(page.getByText(/3× 12 RPE 8/)).toBeVisible();
   expect((edited.logs as Array<Record<string, unknown>>).some(log => log.completedAt && log.prescriptionSnapshot)).toBe(true);
 
   await context.close();

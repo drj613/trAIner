@@ -66,14 +66,14 @@ test.describe("Program import", () => {
       sharedPage.getByRole("checkbox", { name: /^Remember "Squat"/ }),
     ).toBeDisabled();
 
-    await select.selectOption("barbell-squat");
+    await select.selectOption("SQA1.EQBB.RKBR");
 
     // Answering it unlocks the step, and only then may the choice be remembered.
     await expect(
-      sharedPage.getByRole("checkbox", { name: 'Remember "Squat" as Barbell Squat' }),
+      sharedPage.getByRole("checkbox", { name: 'Remember "Squat" as Barbell Back Squat' }),
     ).toBeEnabled();
     await expect(
-      sharedPage.getByRole("checkbox", { name: 'Remember "Squat" as Barbell Squat' }),
+      sharedPage.getByRole("checkbox", { name: 'Remember "Squat" as Barbell Back Squat' }),
     ).not.toBeChecked();
     await expect(sharedPage.getByRole("button", { name: /review import/i })).toBeEnabled();
   });

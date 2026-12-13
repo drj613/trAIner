@@ -1,8 +1,8 @@
-import { exerciseCatalog } from "@/lib/catalog/exercises";
+import { exerciseCatalog, oecCatalogItem } from "@/lib/catalog/exercises";
 import { dispatchAfterWrite, type IdentityWriteOptions } from "@/lib/catalog/identityEvents";
 import type { NormalizationOverrideDocument } from "@/lib/catalog/identity";
 import { normalizeExerciseName } from "@/lib/catalog/normalize";
-import { modifiersById, movementsById } from "@/lib/catalog/registries";
+import { legacyExerciseIdRedirects, modifiersById, movementsById } from "@/lib/catalog/registries";
 import { getDb } from "./appDb";
 
 export type NormalizationOverrideSaveInput = Omit<
@@ -83,6 +83,7 @@ function validateOverrideTarget(
   if (!normalizedTargetValue) throw new Error("Normalization override target cannot be empty");
   if (input.targetKind !== "exercise-id") return;
   if (catalogExerciseIds.has(normalizedTargetValue)) return; // Exact concrete metadata lookup; grouping is intentionally not performed here.
+  if (legacyExerciseIdRedirects.has(normalizedTargetValue) || oecCatalogItem(normalizedTargetValue)) return;
   if (userExerciseIds.has(normalizedTargetValue)) return;
   throw new Error(`Unknown exercise target: ${normalizedTargetValue}`);
 }

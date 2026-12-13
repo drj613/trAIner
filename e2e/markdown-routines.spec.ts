@@ -102,7 +102,7 @@ test("fix an empty deload day and resolve a swapped exercise before saving", asy
 - Barbell Bench Press | 3x8 | 85 kg
 ## Day 2 — Pull
 - Face Pull | 3x10 | primary: rear delts
-  - Week 2 | swap: SFA1.EQBB | 2x8 | RPE 7 | 12,5 kg | modifiers: slow
+  - Week 2 | swap: Back Squat | 2x8 | RPE 7 | 12,5 kg | modifiers: slow
 ## Week 2 — Deload
 ### Replace day 1 — Light push
 ### Replace day 2 — Pull
@@ -115,13 +115,13 @@ test("fix an empty deload day and resolve a swapped exercise before saving", asy
   await page.getByRole("button", { name: "Edit line 8" }).tap();
   await text.fill(source.split("### Replace day 2")[0] + "- Barbell Bench Press | 2x6 | 55 kg");
   await validate.tap();
-  await page.getByLabel("Choose version for SFA1.EQBB", { exact: true }).selectOption("barbell-curl");
+  await page.getByLabel("Choose version for Back Squat", { exact: true }).selectOption("SQA1.EQBB.RKHB");
   await page.getByRole("button", { name: /review import/i }).tap();
   await page.getByLabel("Preview week").selectOption("2");
-  await expect(page.getByText("SFA1.EQBB will appear as Barbell Curl.")).toBeVisible();
+  await expect(page.getByText("Back Squat will link to Barbell High-Bar Back Squat and keep its name.")).toBeVisible();
   const preview = page.getByRole("region", { name: "Weekly preview" });
   await preview.getByText("View exercises").nth(1).tap();
-  await expect(preview.getByText("Barbell Curl", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Back Squat", { exact: true })).toBeVisible();
   await expect(preview.getByText("2 sets × 8 · RPE 7")).toBeVisible();
   await expect(preview).not.toContainText("12.5 kg");
   await expect(preview).not.toContainText("55 kg");
@@ -132,6 +132,6 @@ test("fix an empty deload day and resolve a swapped exercise before saving", asy
   await page.getByRole("button", { name: "WK 2" }).tap();
   await expect(page.getByText("Light push", { exact: true })).toBeVisible();
   await page.getByText("Pull", { exact: true }).tap();
-  await expect(page.getByText("Barbell Curl", { exact: true })).toBeVisible();
+  await expect(page.getByText("Back Squat", { exact: true })).toBeVisible();
   await expect(page.getByText(/2×\s*8\s*RPE 7/)).toBeVisible();
 });

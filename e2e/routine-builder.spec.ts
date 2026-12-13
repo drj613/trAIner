@@ -116,13 +116,13 @@ test.describe("Routine builder", () => {
     });
     if ((await family.getAttribute("aria-expanded")) !== "true") await family.click();
 
-    await sharedPage.getByRole("button", { name: /High Bar Back Squat/ }).first().click();
+    await sharedPage.getByRole("button", { name: /High-Bar Back Squat/ }).first().click();
 
     // Confirm by clicking "Add 1 exercise" in the sheet footer
     await sharedPage.getByRole("button", { name: /add \d+ exercise/i }).click();
 
     // The sheet should be dismissed; the concrete version appears in the day
     await expect(sharedPage.getByPlaceholder(/search exercises/i)).not.toBeVisible();
-    await expect(sharedPage.getByText(/high bar back squat/i).first()).toBeVisible();
+    await expect(sharedPage.getByText(/high-bar back squat/i).first()).toBeVisible();
   });
 });

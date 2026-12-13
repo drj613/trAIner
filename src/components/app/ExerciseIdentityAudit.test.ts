@@ -63,17 +63,13 @@ const DERIVED_INDEX =
  * sweep.
  *
  * The generated artifact filenames are here, not just the `exerciseCatalog`
- * identifier, because a module can import `exercises.generated.json` directly
- * and bind it to any local name it likes. An identifier-only detector cannot
+ * identifier, because a module can import the generated OEC artifacts directly
+ * and bind them to any local name it likes. An identifier-only detector cannot
  * see that, and the final reviewer proved it: a new unlisted module importing
- * the artifact directly left this suite green with the sweep silent. The other
- * four artifacts are listed for the same reason — the disambiguation, movement,
- * modifier and legacy-redirect registries are identity inputs too, and a module
- * resolving a name off the raw rules would be the same bypass in a different
- * file.
+ * the artifact directly left this suite green with the sweep silent.
  */
 const CATALOG_REFERENCE =
-  /\bexerciseCatalog\b|\bcatalogIndex\b|\b(?:exercises|movements|modifiers|importDisambiguations|legacyRedirects|oec)\.generated\.json\b/;
+  /\bexerciseCatalog\b|\bcatalogIndex\b|\b(?:registry|mapping|metadata)\.generated\.json\b/;
 
 /**
  * The shared entry points identity may be decided through. A `"resolver"` row

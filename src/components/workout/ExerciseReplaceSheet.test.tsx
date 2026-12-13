@@ -47,7 +47,7 @@ describe("ExerciseReplaceSheet — nested versions", () => {
     await search(user, "high bar back squat");
 
     expect(squatFamily()).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /High Bar Back Squat/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Barbell High-Bar Back Squat/ })).toBeInTheDocument();
   });
 
   // THE INVARIANT, on the surface that overwrites an exercise the user already
@@ -62,12 +62,12 @@ describe("ExerciseReplaceSheet — nested versions", () => {
     expect(screen.getByRole("button", { name: "Select an exercise" })).toBeDisabled();
     expect(squatFamily()).not.toHaveAttribute("aria-pressed");
     // The click navigated: it closed the family rather than choosing it.
-    expect(screen.queryByRole("button", { name: /High Bar Back Squat/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Barbell High-Bar Back Squat/ })).toBeNull();
 
     // Canary: a concrete version under the same family arms it as soon as it
     // is reachable again.
     await user.click(squatFamily());
-    await user.click(screen.getByRole("button", { name: /High Bar Back Squat/ }));
+    await user.click(screen.getByRole("button", { name: /Barbell High-Bar Back Squat/ }));
     expect(screen.getByRole("button", { name: "Replace exercise" })).toBeEnabled();
     expect(onSelect).not.toHaveBeenCalled();
   });
@@ -77,16 +77,16 @@ describe("ExerciseReplaceSheet — nested versions", () => {
     const onSelect = renderSheet();
     await search(user, "high bar back squat");
 
-    await user.click(screen.getByRole("button", { name: /High Bar Back Squat/ }));
+    await user.click(screen.getByRole("button", { name: /Barbell High-Bar Back Squat/ }));
     await user.click(screen.getByRole("button", { name: "Replace exercise" }));
 
     // The whole catalogue entry, not a name-and-id stub — the swap copies its
     // metadata onto the stored exercise.
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: "barbell-high-bar-squat",
-        name: "High Bar Back Squat",
-        equipment: ["barbell", "rack"],
+        id: "SQA1.EQBB.RKHB",
+        name: "Barbell High-Bar Back Squat",
+        equipment: ["barbell"],
         muscles: { primary: ["quads", "glutes"], secondary: expect.arrayContaining(["hamstrings"]) },
       }),
     );

@@ -17,11 +17,11 @@ const mockUseLocalData = useLocalData as jest.Mock;
 /**
  * Logs for the all-time history page, installed over `logRepo.list`.
  *
- * Real catalogue ids throughout: `barbell-high-bar-squat` and
- * `barbell-low-bar-squat` are two versions of the shipped `squat` movement, so
- * the page has a genuine family to combine, and `barbell-bench-press` gives it a
- * second family to keep separate. A fixture with invented ids resolves to
- * nothing and would exercise no grouping rule at all.
+ * Real catalogue ids throughout: `SQA1.EQBB.RKHB` and `SQA1.EQBB.RKLB` are two
+ * versions of the shipped `SQA1` (Squat) movement, so the page has a genuine
+ * family to combine, and `SPA1.EQBB` gives it a second family to keep separate.
+ * A fixture with invented ids resolves to nothing and would exercise no
+ * grouping rule at all.
  */
 function makeHistoryClientFixture(logs: WorkoutLogDocument[]) {
   const spy = jest.spyOn(logRepo, "list");
@@ -51,7 +51,7 @@ const squatLogs = [
     {
       exerciseId: "e1",
       exerciseName: "High Bar Back Squat",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       sets: [{ setNumber: 1, weight: 225, reps: 5 }],
     },
   ]),
@@ -59,7 +59,7 @@ const squatLogs = [
     {
       exerciseId: "e2",
       exerciseName: "Low Bar Squat",
-      canonicalExerciseId: "barbell-low-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKLB",
       sets: [{ setNumber: 1, weight: 275, reps: 3 }],
     },
   ]),
@@ -69,7 +69,7 @@ const benchLog = log("l-bench", daysAgo(200), [
   {
     exerciseId: "e3",
     exerciseName: "Barbell Bench Press",
-    canonicalExerciseId: "barbell-bench-press",
+    canonicalExerciseId: "SPA1.EQBB",
     sets: [{ setNumber: 1, weight: 185, reps: 5 }],
   },
 ]);
@@ -113,7 +113,7 @@ describe("HistoryClient — all-time family history", () => {
     const third = log("l-third", daysAgo(20), [
       {
         exerciseId: "e1", exerciseName: "High Bar Back Squat",
-        canonicalExerciseId: "barbell-high-bar-squat",
+        canonicalExerciseId: "SQA1.EQBB.RKHB",
         sets: [{ setNumber: 1, weight: 205, reps: 5 }],
       },
     ]);
@@ -151,11 +151,11 @@ describe("HistoryClient — all-time family history", () => {
     makeHistoryClientFixture(squatLogs).install();
     renderHistory();
     await openFamily(/^Squat\b/);
-    // "Low Bar Squat" is what the user typed; "Low Bar Back Squat" is what the
-    // catalogue calls it now.
+    // "Low Bar Squat" is what the user typed; "Barbell low-bar back squat" is
+    // what the catalogue calls it now.
     const row = screen.getByText("Low Bar Squat").closest("[data-testid='history-row']");
     expect(within(row as HTMLElement).getByTestId("history-row-current-version"))
-      .toHaveTextContent("Low Bar Back Squat");
+      .toHaveTextContent("Barbell Low-Bar Back Squat");
   });
 
   it("shows metrics per concrete version, never for the family", async () => {
@@ -164,7 +164,7 @@ describe("HistoryClient — all-time family history", () => {
     await openFamily(/^Squat\b/);
     const panels = screen.getAllByTestId("version-summary");
     expect(panels).toHaveLength(2);
-    const high = panels.find((p) => within(p).queryByText("High Bar Back Squat"));
+    const high = panels.find((p) => within(p).queryByText("Barbell High-Bar Back Squat"));
     expect(within(high as HTMLElement).getByText("225x5")).toBeInTheDocument();
     // No family-level best anywhere outside the per-version panels.
     const detail = screen.getByTestId("family-detail");
@@ -178,12 +178,12 @@ describe("HistoryClient — all-time family history", () => {
       log("l-twice", daysAgo(2), [
         {
           exerciseId: "e1", exerciseName: "High Bar Back Squat",
-          canonicalExerciseId: "barbell-high-bar-squat",
+          canonicalExerciseId: "SQA1.EQBB.RKHB",
           sets: [{ setNumber: 1, weight: 225, reps: 5 }],
         },
         {
           exerciseId: "e1", exerciseName: "High Bar Back Squat",
-          canonicalExerciseId: "barbell-high-bar-squat",
+          canonicalExerciseId: "SQA1.EQBB.RKHB",
           sets: [{ setNumber: 1, weight: 185, reps: 8 }],
         },
       ]),
@@ -269,7 +269,7 @@ describe("HistoryClient — all-time family history", () => {
         ...log("l-bad-date", daysAgo(7), [
           {
             exerciseId: "e1", exerciseName: "High Bar Back Squat",
-            canonicalExerciseId: "barbell-high-bar-squat",
+            canonicalExerciseId: "SQA1.EQBB.RKHB",
             sets: [{ setNumber: 1, weight: 205, reps: 5 }],
           },
         ]),
@@ -379,7 +379,7 @@ describe("Workout progress", () => {
     makeHistoryClientFixture([withSecondSet, squatLogs[1]]).install();
     renderHistory();
     const user = await openFamily(/^Squat\b/);
-    const panel = screen.getAllByTestId("version-summary").find(el => el.textContent?.includes("High Bar"))!;
+    const panel = screen.getAllByTestId("version-summary").find(el => el.textContent?.includes("Barbell High-Bar Back Squat"))!;
     expect(within(panel).getByText("95 kg × 8")).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "5 reps" }));
     expect(within(panel).getByText("225 lb × 5")).toBeInTheDocument();

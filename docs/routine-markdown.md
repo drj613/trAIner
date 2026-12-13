@@ -26,7 +26,7 @@ Rest: 60s
 - Use `### Superset`, `### Circuit` or `### Giant-set` to group the following exercises. Start a new section to finish a group. A standalone `Rest:` line applies to the preceding exercise. Keep set counts equal across a superset.
 - Standard catalogue lifts inherit their `primary:` and `secondary:` muscles automatically on import. Only add `primary:`, `secondary:`, or `incidental:` (comma-separated) for custom/non-standard lifts or when you want to override the catalogue defaults. The review flags unmatched working lifts without a recognized primary muscle.
 - Omit `tempo:` and `notes:` unless a cue is non-obvious or safety-critical.
-- Names, approved aliases and [Open Exercise Codes](./oec.md) use the same review as JSON. When a code covers multiple setups, choose the version you actually use to link previous weights. A known concrete ID can be given as `| setup: barbell-curl` with a matching name or code. A custom exercise can be saved without a catalogue link.
+- Names, abbreviations, and [Open Exercise Codes](./oec.md) use the same compositional matching and review flow as JSON. An explicit OEC code (or legacy ID) can be given as `| setup: SFA1.EQBB` with a matching name or code. A custom exercise can be saved without a catalogue link.
 
 ## Changes across weeks
 

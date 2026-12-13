@@ -97,7 +97,7 @@ describe("ExerciseCorrectionSheet", () => {
     const user = userEvent.setup();
     await renderSheet(nameOnlyTarget);
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     // Ticked out of canonical order on purpose: the saved list must come back
     // in sort order, because a non-canonical list is a validation failure the
     // user should never be shown for something they cannot control.
@@ -117,8 +117,8 @@ describe("ExerciseCorrectionSheet", () => {
     expect(overrideSave).toHaveBeenCalledWith({
       targetKind: "normalized-name",
       targetValue: "hatfield squat",
-      movementId: "squat",
-      movementModifierIds: ["barbell", "paused"],
+      movementId: "SQA1",
+      movementModifierIds: ["EQBB", "HLPS"],
     });
 
     await user.click(screen.getByRole("button", { name: "Return to standalone" }));
@@ -135,13 +135,13 @@ describe("ExerciseCorrectionSheet", () => {
   });
 
   it.each<CorrectionTarget>([
-    { kind: "catalog-exercise", exerciseId: "barbell-back-squat", name: "Barbell Back Squat" },
+    { kind: "catalog-exercise", exerciseId: "SKA1.EQMC", name: "Machine leg extension" },
     { kind: "user-exercise", exerciseId: "user-1", name: "My squat" },
   ])("assigns bundled movement metadata to $kind", async (target) => {
     const user = userEvent.setup();
     await renderSheet(target);
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("checkbox", { name: "Barbell" }));
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
@@ -149,13 +149,13 @@ describe("ExerciseCorrectionSheet", () => {
     expect(overrideSave).toHaveBeenCalledWith({
       targetKind: "exercise-id",
       targetValue: target.kind === "normalized-name" ? target.value : target.exerciseId,
-      movementId: "squat",
-      movementModifierIds: ["barbell"],
+      movementId: "SQA1",
+      movementModifierIds: ["EQBB"],
     });
   });
 
   it("does not offer alias mapping for a concrete target", async () => {
-    await renderSheet({ kind: "catalog-exercise", exerciseId: "barbell-back-squat", name: "Barbell Back Squat" });
+    await renderSheet({ kind: "catalog-exercise", exerciseId: "SQA1.EQBB.RKBR", name: "Barbell back squat" });
 
     expect(screen.queryByRole("radio", { name: "Map to an existing exercise" })).not.toBeInTheDocument();
   });
@@ -172,9 +172,9 @@ describe("ExerciseCorrectionSheet", () => {
     window.addEventListener("trainer-exercise-identity-changed", countEvent);
 
     await user.click(screen.getByRole("radio", { name: "Map to an existing exercise" }));
-    // The version list is filter-first: >3,000 entries never all render at once.
+    // The version list is filter-first: >4,000 entries never all render at once.
     await user.type(screen.getByLabelText("filter"), "high bar back squat");
-    await user.selectOptions(screen.getByLabelText("Concrete version"), "barbell-high-bar-squat");
+    await user.selectOptions(screen.getByLabelText("Concrete version"), "SQA1.EQBB.RKHB");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
     // The status line is set after BOTH writes resolve, so it is the only
     // signal that makes the assertions below deterministic. Sampling them
@@ -184,7 +184,7 @@ describe("ExerciseCorrectionSheet", () => {
     expect(aliasSave).toHaveBeenCalledWith(
       {
         alias: "Hatfield Squat",
-        canonicalExerciseId: "barbell-high-bar-squat",
+        canonicalExerciseId: "SQA1.EQBB.RKHB",
         provenance: "remembered",
       },
       { dispatch: false },
@@ -231,12 +231,11 @@ describe("ExerciseCorrectionSheet", () => {
     const user = userEvent.setup();
     await renderSheet(nameOnlyTarget);
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
-    await user.click(screen.getByRole("checkbox", { name: "Back Rack" }));
-    await user.click(screen.getByRole("checkbox", { name: "High Bar" }));
-    await user.click(screen.getByRole("checkbox", { name: "Low Bar" }));
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
+    await user.click(screen.getByRole("checkbox", { name: "High-Bar Back Rack" }));
+    await user.click(screen.getByRole("checkbox", { name: "Low-Bar Back Rack" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Exclusive-group conflict: bar-height");
+    expect(screen.getByRole("alert")).toHaveTextContent("Exclusive-group conflict: RK");
 
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
@@ -249,7 +248,7 @@ describe("ExerciseCorrectionSheet", () => {
   it("replaces an occupied remembered alias only after explicit confirmation", async () => {
     await aliasRepo.save({
       alias: "Hatfield Squat",
-      canonicalExerciseId: "barbell-back-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKBR",
       provenance: "remembered",
     });
     aliasSave.mockClear();
@@ -257,9 +256,9 @@ describe("ExerciseCorrectionSheet", () => {
     await renderSheet(nameOnlyTarget);
 
     await user.click(screen.getByRole("radio", { name: "Map to an existing exercise" }));
-    // The version list is filter-first: >3,000 entries never all render at once.
+    // The version list is filter-first: >4,000 entries never all render at once.
     await user.type(screen.getByLabelText("filter"), "high bar back squat");
-    await user.selectOptions(screen.getByLabelText("Concrete version"), "barbell-high-bar-squat");
+    await user.selectOptions(screen.getByLabelText("Concrete version"), "SQA1.EQBB.RKHB");
     expect(screen.getByRole("alert")).toHaveTextContent("Barbell Back Squat");
 
     await user.click(screen.getByRole("button", { name: "Save correction" }));
@@ -273,7 +272,7 @@ describe("ExerciseCorrectionSheet", () => {
     expect(aliasReplace).toHaveBeenCalledWith(
       {
         alias: "Hatfield Squat",
-        canonicalExerciseId: "barbell-high-bar-squat",
+        canonicalExerciseId: "SQA1.EQBB.RKHB",
         provenance: "remembered",
       },
       { dispatch: false },
@@ -301,13 +300,13 @@ describe("ExerciseCorrectionSheet", () => {
   it("refuses to assign a movement while an alias governs the name", async () => {
     await aliasRepo.save({
       alias: "Hatfield Squat",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       provenance: "remembered",
     });
     const user = userEvent.setup();
     await renderSheet(nameOnlyTarget);
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     // A `normalized-name` override cannot be reached while an alias matches
@@ -317,7 +316,7 @@ describe("ExerciseCorrectionSheet", () => {
     // Names both the mapping in the way and the control that replaces it —
     // a refusal that does not say what to do next is just a dead end.
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "“Hatfield Squat” is mapped to High Bar Back Squat. Return it to standalone,"
+      "“Hatfield Squat” is mapped to Barbell High-Bar Back Squat. Return it to standalone,"
       + " or use “Map to an existing exercise” to replace the mapping, before assigning a movement.",
     );
     expect(overrideSave).not.toHaveBeenCalled();
@@ -327,11 +326,11 @@ describe("ExerciseCorrectionSheet", () => {
   it("returns an alias-governed name to standalone by dropping the alias", async () => {
     await aliasRepo.save({
       alias: "Hatfield Squat",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       provenance: "remembered",
     });
     // Canary: the alias really does govern the name before the correction.
-    expect((await resolveStoredName("Hatfield Squat")).concreteExerciseId).toBe("barbell-high-bar-squat");
+    expect((await resolveStoredName("Hatfield Squat")).concreteExerciseId).toBe("SQA1.EQBB.RKHB");
     const user = userEvent.setup();
     await renderSheet(nameOnlyTarget);
     // This path writes twice (the override, then the alias delete), so the
@@ -347,13 +346,13 @@ describe("ExerciseCorrectionSheet", () => {
     // Names what it discarded. A remembered mapping is the user's own work, and
     // the single click that destroys it must not be the quietest thing on screen.
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Saved — returned to standalone; the mapping to High Bar Back Squat was removed.",
+      "Saved — returned to standalone; the mapping to Barbell High-Bar Back Squat was removed.",
     );
     window.removeEventListener("trainer-exercise-identity-changed", countEvent);
     expect(events).toBe(1);
     expect(await aliasRepo.find("Hatfield Squat")).toBeUndefined();
     const identity = await resolveStoredName("Hatfield Squat");
-    expect(identity.concreteExerciseId).not.toBe("barbell-high-bar-squat");
+    expect(identity.concreteExerciseId).not.toBe("SQA1.EQBB.RKHB");
     expect(identity.movementId).toBeUndefined();
     // SEMANTICS MOVED (NEW-1 + NEW-2): the resolver's token, and the override
     // write is suppressed because the alias delete that follows it announces the
@@ -372,7 +371,7 @@ describe("ExerciseCorrectionSheet", () => {
   it("reports failure when the alias survives the clearing write", async () => {
     await aliasRepo.save({
       alias: "Hatfield Squat",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       provenance: "remembered",
     });
     // In production this is a concurrent writer re-occupying the token between
@@ -395,7 +394,7 @@ describe("ExerciseCorrectionSheet", () => {
     await normalizationOverrideRepo.save({
       targetKind: "normalized-name",
       targetValue: "Hatfield Squat",
-      movementId: "squat",
+      movementId: "SQA1",
       movementModifierIds: [],
     });
     const user = userEvent.setup();
@@ -403,7 +402,7 @@ describe("ExerciseCorrectionSheet", () => {
 
     await user.click(screen.getByRole("radio", { name: "Map to an existing exercise" }));
     await user.type(screen.getByLabelText("filter"), "high bar back squat");
-    await user.selectOptions(screen.getByLabelText("Concrete version"), "barbell-high-bar-squat");
+    await user.selectOptions(screen.getByLabelText("Concrete version"), "SQA1.EQBB.RKHB");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     await screen.findByRole("status");
@@ -436,18 +435,18 @@ describe("ExerciseCorrectionSheet", () => {
     const user = userEvent.setup();
     await renderSheet({ kind: "normalized-name", value: annotatedName });
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Saved");
     // The claim has to be true of storage, not of the sheet's own view of it:
     // an override keyed on the unstripped token is a key the resolver never
     // reads, so the row would never leave the review queue.
-    expect((await resolveStoredName(annotatedName)).movementId).toBe("squat");
+    expect((await resolveStoredName(annotatedName)).movementId).toBe("SQA1");
     expect(overrideSave).toHaveBeenCalledWith({
       targetKind: "normalized-name",
       targetValue: lookupToken,
-      movementId: "squat",
+      movementId: "SQA1",
       movementModifierIds: [],
     });
   });
@@ -459,11 +458,11 @@ describe("ExerciseCorrectionSheet", () => {
 
     await user.click(screen.getByRole("radio", { name: "Map to an existing exercise" }));
     await user.type(screen.getByLabelText("filter"), "high bar back squat");
-    await user.selectOptions(screen.getByLabelText("Concrete version"), "barbell-high-bar-squat");
+    await user.selectOptions(screen.getByLabelText("Concrete version"), "SQA1.EQBB.RKHB");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     await screen.findByRole("status");
-    expect((await resolveStoredName(annotatedName)).concreteExerciseId).toBe("barbell-high-bar-squat");
+    expect((await resolveStoredName(annotatedName)).concreteExerciseId).toBe("SQA1.EQBB.RKHB");
     const [saved] = await aliasRepo.list();
     // Lookup token and display text are separate fields for exactly this
     // reason: re-keying the row must not cost the user their own wording.
@@ -483,13 +482,13 @@ describe("ExerciseCorrectionSheet", () => {
     // the sheet could write would ever be consulted.
     expect(screen.getByRole("alert")).toHaveTextContent("more than one exercise");
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
     await user.click(screen.getByRole("button", { name: "Return to standalone" }));
 
     await user.click(screen.getByRole("radio", { name: "Map to an existing exercise" }));
     await user.type(screen.getByLabelText("filter"), "high bar back squat");
-    await user.selectOptions(screen.getByLabelText("Concrete version"), "barbell-high-bar-squat");
+    await user.selectOptions(screen.getByLabelText("Concrete version"), "SQA1.EQBB.RKHB");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     expect(overrideSave).not.toHaveBeenCalled();
@@ -505,20 +504,20 @@ describe("ExerciseCorrectionSheet", () => {
     // would miss it and report a success that changes nothing.
     await aliasRepo.save({
       alias: annotatedName,
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       provenance: "remembered",
     });
     const otherVariant = "5 second paused Hatfield Squat";
     expect(expectAnnotationIsStripped(otherVariant)).toBe(expectAnnotationIsStripped(annotatedName));
     // Canary: the stored mapping really does govern the other spelling.
-    expect((await resolveStoredName(otherVariant)).concreteExerciseId).toBe("barbell-high-bar-squat");
+    expect((await resolveStoredName(otherVariant)).concreteExerciseId).toBe("SQA1.EQBB.RKHB");
     const user = userEvent.setup();
     await renderSheet({ kind: "normalized-name", value: otherVariant });
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("High Bar Back Squat");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Barbell High-Bar Back Squat");
     expect(overrideSave).not.toHaveBeenCalled();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
@@ -537,13 +536,13 @@ describe("ExerciseCorrectionSheet", () => {
     // every such name would otherwise share the one key `normalized-name:`.
     expect(screen.getByRole("alert")).toHaveTextContent("no exercise name");
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
     await user.click(screen.getByRole("button", { name: "Return to standalone" }));
 
     await user.click(screen.getByRole("radio", { name: "Map to an existing exercise" }));
     await user.type(screen.getByLabelText("filter"), "high bar back squat");
-    await user.selectOptions(screen.getByLabelText("Concrete version"), "barbell-high-bar-squat");
+    await user.selectOptions(screen.getByLabelText("Concrete version"), "SQA1.EQBB.RKHB");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     expect(overrideSave).not.toHaveBeenCalled();
@@ -563,7 +562,7 @@ describe("ExerciseCorrectionSheet", () => {
       id: "alias-legacy-token",
       alias: annotatedName,
       normalizedAlias: normalizeExerciseName(annotatedName),
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       provenance: "remembered",
       createdAt: "2026-08-01T00:00:00.000Z",
     });
@@ -575,13 +574,13 @@ describe("ExerciseCorrectionSheet", () => {
     const user = userEvent.setup();
     await renderSheet({ kind: "normalized-name", value: annotatedName });
 
-    await user.selectOptions(screen.getByLabelText("Primary movement"), "squat");
+    await user.selectOptions(screen.getByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     // Comparing on the unstripped token would report an alias that governs
     // nothing and refuse a correction the user is entitled to make.
     expect(await screen.findByRole("status")).toHaveTextContent("Saved");
-    expect((await resolveStoredName(annotatedName)).movementId).toBe("squat");
+    expect((await resolveStoredName(annotatedName)).movementId).toBe("SQA1");
     // And it is not ours to delete: the user never asked for that row to go.
     expect(await aliasRepo.list()).toHaveLength(1);
   });
@@ -589,12 +588,12 @@ describe("ExerciseCorrectionSheet", () => {
   it("keeps the remembered mapping when the standalone override write is rejected", async () => {
     await aliasRepo.save({
       alias: "Hatfield Squat",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       provenance: "remembered",
     });
     // Canary: the alias really governs the name, so the clearing path with its
     // alias delete is the path under test.
-    expect((await resolveStoredName("Hatfield Squat")).concreteExerciseId).toBe("barbell-high-bar-squat");
+    expect((await resolveStoredName("Hatfield Squat")).concreteExerciseId).toBe("SQA1.EQBB.RKHB");
     // Injected, because the natural causes — a quota rejection or the tab
     // closing between two awaits — are not reproducible in this harness. The
     // end state is identical: the override write does not land.
@@ -609,7 +608,7 @@ describe("ExerciseCorrectionSheet", () => {
     // standalone row. IndexedDB is their only copy; a visible failure is the
     // better outcome.
     expect(await aliasRepo.find("Hatfield Squat")).toBeDefined();
-    expect((await resolveStoredName("Hatfield Squat")).concreteExerciseId).toBe("barbell-high-bar-squat");
+    expect((await resolveStoredName("Hatfield Squat")).concreteExerciseId).toBe("SQA1.EQBB.RKHB");
   });
 
   it("closes on request", async () => {

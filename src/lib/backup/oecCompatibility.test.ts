@@ -2,6 +2,7 @@ import { deleteDB } from "idb";
 import { analyzeProgram } from "@/lib/analysis/analyze";
 import { parseRoutine } from "@/lib/import/parser";
 import { oecForId } from "@/lib/catalog/oec";
+import { legacyExerciseIdRedirects } from "@/lib/catalog/registries";
 import type { BackupDocumentV2, ProgramDay, WorkoutLogEntry } from "@/lib/programs/types";
 import { buildTrainingRecap, recentTraining } from "@/lib/prompts/trainingRecap";
 import { DB_NAME, getDb, resetDbConnection } from "@/lib/storage/appDb";
@@ -18,7 +19,7 @@ function preOecBackup(): BackupDocumentV2 {
   const entries: WorkoutLogEntry[] = [
     { exerciseId: "a", exerciseName: "Barbell Curl", canonicalExerciseId: "barbell-curl",
       sets: [{ setNumber: 1, weight: 41, unit: "kg", reps: 8 }] },
-    { exerciseId: "b", exerciseName: "Curl – Barbell", canonicalExerciseId: "curl-barbell",
+    { exerciseId: "b", exerciseName: "Dumbbell Curl", canonicalExerciseId: "biceps-curls-with-dumbbell",
       sets: [{ setNumber: 1, weight: 65, reps: 8 }] },
     { exerciseId: "c", exerciseName: "Tuesday curls",
       sets: [{ setNumber: 1, weight: 35, unit: "lb", reps: 8 }] },
@@ -54,18 +55,24 @@ function preOecBackup(): BackupDocumentV2 {
         id: "open", programId: "plan", dayId: day.id, performedAt: nextDay, performedDate: "2026-08-18",
         entries: [
           { exerciseId: "a", exerciseName: "Barbell Curl", sets: [{ setNumber: 1, weight: 9, reps: 8 }] },
-          { exerciseId: "b", exerciseName: "Curl – Barbell", canonicalExerciseId: "retired-id",
+          { exerciseId: "b", exerciseName: "Dumbbell Curl", canonicalExerciseId: "retired-id",
             sets: [{ setNumber: 1, rawCell: "private draft" }] },
         ],
       },
     ],
     userExercises: [{ id: "my-curl", name: "Barbell Curl", createdAt: stamp }],
-    aliases: [{
-      id: "remembered", alias: "Tuesday curls", normalizedAlias: "tuesday curls",
-      canonicalExerciseId: "biceps-curls-with-barbell", provenance: "remembered", createdAt: stamp,
-    }],
+    aliases: [
+      {
+        id: "legacy-synonym", alias: "Friday curls", normalizedAlias: "friday curls",
+        canonicalExerciseId: "biceps-curls-with-barbell", provenance: "remembered", createdAt: stamp,
+      },
+      {
+        id: "remembered", alias: "Tuesday curls", normalizedAlias: "tuesday curls",
+        canonicalExerciseId: "SFA1.EQCB", provenance: "remembered", createdAt: stamp,
+      },
+    ],
     normalizationOverrides: [{
-      id: "exercise-id:barbell-curl", targetKind: "exercise-id", targetValue: "barbell-curl",
+      id: "exercise-id:SFA1.EQBB", targetKind: "exercise-id", targetValue: "SFA1.EQBB",
       movementId: null, movementModifierIds: [], updatedAt: stamp,
     }],
   };
@@ -79,13 +86,13 @@ function trainingResults(backup: BackupDocumentV2) {
   const recent = recentTraining(logs, context, 4, "plan", new Date(nextDay));
   const substitutes = lastSetsForSubstitutes(logs, context, "open");
   const versions = [
-    ["barbell-curl", "41 kg"], ["curl-barbell", "65 lb"],
-    ["biceps-curls-with-barbell", "35 lb"], ["my-curl", "17 kg"],
+    ["SFA1.EQBB", "41 kg"], ["SFA1.EQDB", "65 lb"],
+    ["SFA1.EQCB", "35 lb"], ["my-curl", "17 kg"],
   ];
   expect(history.rowsByVersionKey.size).toBe(versions.length);
-  expect(history.rowsByFamilyKey.has("exercise:barbell-curl")).toBe(true);
+  expect(history.rowsByFamilyKey.has("exercise:SFA1.EQBB")).toBe(true);
   expect(history.rows.filter(row => row.logId === "open").map(row => row.versionKey))
-    .toEqual(["barbell-curl", "curl-barbell"]);
+    .toEqual(["SFA1.EQBB", "SFA1.EQDB"]);
   const completed = logs.find(log => log.id === "done")!;
   const results = versions.map(([id, load], index) => {
     const rows = history.rowsByVersionKey.get(id)!;
@@ -107,18 +114,25 @@ afterEach(async () => {
   await deleteDB(DB_NAME);
 });
 
-it("keeps legacy versions and training results separate through two v2 restores", async () => {
+it("redirects legacy IDs to OEC and keeps versions and training results separate through two v2 restores", async () => {
   for (const id of ["barbell-curl", "curl-barbell", "biceps-curls-with-barbell"]) {
-    expect(oecForId(id)).toMatchObject({ preferredId: "barbell-curl", codes: ["SFA1.EQBB"] });
+    const redirected = legacyExerciseIdRedirects.get(id);
+    expect(redirected).toBe("SFA1.EQBB");
+    expect(oecForId(redirected!)).toMatchObject({ preferredId: "SFA1.EQBB", codes: ["SFA1.EQBB"] });
   }
   const source = preOecBackup();
   const baseline = trainingResults(source);
-  // Only the existing v10 backfill of exact names and remembered aliases is expected.
+  // Legacy IDs redirect to canonical OEC codes and exact names/remembered aliases backfill.
   // Frozen prescriptions and retired explicit IDs must remain intact.
   const expected = preOecBackup();
-  expected.programs[0].days[0].sections[0].groups[2].exercises[0].canonicalExerciseId = "biceps-curls-with-barbell";
-  expected.logs[0].entries[2].canonicalExerciseId = "biceps-curls-with-barbell";
-  expected.logs[1].entries[0].canonicalExerciseId = "barbell-curl";
+  expected.programs[0].days[0].sections[0].groups[0].exercises[0].canonicalExerciseId = "SFA1.EQBB";
+  expected.programs[0].days[0].sections[0].groups[1].exercises[0].canonicalExerciseId = "SFA1.EQDB";
+  expected.programs[0].days[0].sections[0].groups[2].exercises[0].canonicalExerciseId = "SFA1.EQCB";
+  expected.logs[0].entries[0].canonicalExerciseId = "SFA1.EQBB";
+  expected.logs[0].entries[1].canonicalExerciseId = "SFA1.EQDB";
+  expected.logs[0].entries[2].canonicalExerciseId = "SFA1.EQCB";
+  expected.logs[1].entries[0].canonicalExerciseId = "SFA1.EQBB";
+  expected.aliases[0].canonicalExerciseId = "SFA1.EQBB";
 
   let backup = source;
   for (let pass = 0; pass < 2; pass++) {
@@ -133,7 +147,7 @@ it("keeps legacy versions and training results separate through two v2 restores"
 });
 
 it("keeps Markdown source and the Studio format preference across export and restore", async () => {
-  const source = "# Arms — 2 weeks\n## Day 1 — Pull\n- BB Curl | 3x10 | RPE 8\n  - Week 2 | 2x8";
+  const source = "# Arms — 2 weeks\n## Day 1 — Pull\n- Barbell Curl | 3x10 | RPE 8\n  - Week 2 | 2x8";
   const { program } = parseRoutine(source);
   const db = await getDb();
   await db.put("programs", program);
@@ -149,6 +163,6 @@ it("keeps Markdown source and the Studio format preference across export and res
   expect(restored.promptPresets).toEqual([expect.objectContaining({ id: "classic", routineFormat: "json" })]);
   expect(restored.programs[0].import?.rawMarkdown).toBe(source);
   expect(restored.programs[0].days[1].sections[0].groups[0].exercises[0]).toMatchObject({
-    canonicalExerciseId: "barbell-curl", sets: 2, reps: "8", load: "RPE 8",
+    canonicalExerciseId: "SFA1.EQBB", sets: 2, reps: "8", load: "RPE 8",
   });
 });

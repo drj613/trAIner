@@ -1,5 +1,7 @@
 import { exerciseCatalog } from "../catalog/exercises";
+import { prepareImportName } from "../catalog/identity";
 import { oecForItem, oecRelease } from "../catalog/oec";
+import { disambiguationsByNormalizedName } from "../catalog/registries";
 import { getRenderableDays } from "../programs/overrides";
 import type { ProgramDay } from "../programs/types";
 import { normalizePayload, parseProgramJson } from "./parser";
@@ -13,14 +15,16 @@ const day = (...exercises: Record<string, unknown>[]) => ({
   }],
 });
 const first = (d: ProgramDay) => d.sections[0].groups[0].exercises[0];
-const ref = { ...oecRelease, code: "SFA1.EQBB", versionId: "curl-barbell" };
+const ref = { ...oecRelease, code: "SFA1.EQBB", versionId: "SFA1.EQBB" };
+const benchRef = { ...oecRelease, code: "SPA1", versionId: "SPA1" };
+const ohpRef = { ...oecRelease, code: "SVA1", versionId: "SVA1" };
 
 it("round-trips every automatically matched primary name and approved alias through a draft", () => {
   const labels = exerciseCatalog.flatMap(item => {
     const entry = oecForItem(item)!;
     return entry.id === entry.preferredId ? [item.name, ...entry.aliases] : [item.name];
   });
-  expect(labels).toHaveLength(4042);
+  expect(labels).toHaveLength(4898);
   const pending: string[] = [];
   const changed: string[] = [];
   for (let offset = 0; offset < labels.length; offset += 50) {
@@ -36,41 +40,43 @@ it("round-trips every automatically matched primary name and approved alias thro
     });
   }
   expect(changed).toEqual([]);
-  expect(pending.sort()).toEqual([
-    "Barbell Back Squat", "Lateral Raises", "Row", "Split Squats", "Squats",
-    "Front Cone Hops (or hurdle hops)", "March or jog in place",
-    "Neutral-grip pull-ups or TRX rows", "Zone 2 Bike, Row, or Incline Walk",
+  const nonAlternativePending = pending.filter(
+    name => !prepareImportName(name, disambiguationsByNormalizedName).hasAlternative,
+  );
+  expect(nonAlternativePending.sort()).toEqual([
+    "Back Squat", "Barbell Back Squat", "Lateral Raise", "Row", "Split Squat", "Squat",
+    "back squat", "press", "press", "shoulder press",
   ].sort());
 });
 
-it("does not add a hurdle alternative to a specific hop prescription", () => {
-  const { program } = normalizePayload({ days: [day({ name: "Front Cone Hops" })] });
-  expect(first(program.days[0])).toMatchObject({ name: "Front Cone Hops", canonicalExerciseId: "front-cone-hops-or-hurdle-hops" });
+it("does not add an 'or pins' alternative to a specific box squat prescription", () => {
+  const { program } = normalizePayload({ days: [day({ name: "Box Squat" })] });
+  expect(first(program.days[0])).toMatchObject({ name: "Box Squat", canonicalExerciseId: "SQA1.RMBX" });
 });
 
-it("honors an old explicit setup ID and refuses stale or contradictory ID fields", () => {
+it("honors explicit OEC and legacy redirected setup IDs and refuses stale or contradictory ID fields", () => {
   const source = { title: "Legacy", days: [day(
-    { name: "Barbell Curl", canonicalExerciseId: "curl-barbell" },
+    { name: "Barbell Curl", canonicalExerciseId: "SFA1.EQBB" },
     { name: "Barbell Curl", canonicalExerciseId: "retired" },
-    { name: "Barbell Curl", canonicalExerciseId: "barbell-curl", oec: ref },
-    { name: "Clean Deadlift", canonicalExerciseId: "barbell-curl" },
+    { name: "Barbell Curl", canonicalExerciseId: "SPA1.EQBB", oec: ref },
+    { name: "Clean Deadlift", canonicalExerciseId: "SFA1.EQBB" },
     { name: "SFA1.EQBB", canonicalExerciseId: "biceps-curls-with-barbell" },
   )] };
   const { program, warnings } = parseProgramJson(JSON.stringify(source));
   expect(program.days[0].sections[0].groups.map(g => g.exercises[0].canonicalExerciseId))
-    .toEqual(["curl-barbell", undefined, undefined, undefined, "biceps-curls-with-barbell"]);
+    .toEqual(["SFA1.EQBB", undefined, undefined, undefined, "SFA1.EQBB"]);
   expect(warnings.filter(w => w.code === "oec-unresolved")).toHaveLength(3);
 });
 
-it("keeps an unsafe legacy search term available for review without borrowing a setup", () => {
-  const source = { title: "Mobility", days: [day({ name: "90 90 stretch" })] };
+it("keeps an ambiguous term available for review without silently borrowing a setup", () => {
+  const source = { title: "Presses", days: [day({ name: "Press" })] };
   const { program, warnings } = parseProgramJson(JSON.stringify(source));
   expect(first(program.days[0]).canonicalExerciseId).toBeUndefined();
-  expect(warnings).toContainEqual(expect.objectContaining({ rawName: "90 90 stretch", candidateExerciseIds: ["90-90-hip-switch"] }));
+  expect(warnings).toContainEqual(expect.objectContaining({ rawName: "Press", candidateExerciseIds: ["SPA1", "SVA1"] }));
 });
 
 it("requires a deliberate resolution for malformed codes and incompatible references, even in a warmup", () => {
-  const warmup = day({ name: "SFA1..EQBB" }, { name: "Clean Deadlift", oec: ref }, { name: "CCA1" });
+  const warmup = day({ name: "OEC: SFA1..EQBB" }, { name: "Clean Deadlift", oec: ref }, { name: "ZZZ9" });
   warmup.sections[0].type = "warmup";
   const { warnings } = parseProgramJson(JSON.stringify({ title: "Check these", days: [warmup] }));
   const items = extractUnresolvedExercises(warnings);
@@ -78,25 +84,26 @@ it("requires a deliberate resolution for malformed codes and incompatible refere
   expect(buildInitialResolutions(items)).toEqual({});
   expect(items[0].issue).toContain("Unknown or unsupported OEC code");
   expect(items[1].issue).toContain("disagree");
+  expect(items[2].issue).toContain("Unknown or unsupported OEC code");
 });
 
-it("keeps an existing alternate setup when an AI dose edit echoes only its preferred name", () => {
-  const current = normalizePayload({ days: [day({ name: "Curl – Barbell" })] }).program.days[0];
-  const changed = normalizePayload({ days: [day({ name: "Barbell Curl", sets: 5 })] }, undefined, [], [], undefined, current);
+it("keeps an existing alternate setup when an AI dose edit echoes only its visible name", () => {
+  const current = normalizePayload({ days: [day({ name: "Press", oec: ohpRef })] }).program.days[0];
+  const changed = normalizePayload({ days: [day({ name: "Press", sets: 5 })] }, undefined, [], [], undefined, current);
   expect(first(remapExerciseIds(current, changed.program.days[0]))).toMatchObject({
-    id: first(current).id, name: "Barbell Curl", canonicalExerciseId: "curl-barbell", sets: 5,
+    id: first(current).id, name: "Press", canonicalExerciseId: "SVA1", sets: 5,
   });
-  const other = normalizePayload({ days: [day({ name: "Barbell Curl", oec: { ...ref, versionId: "barbell-curl" } })] },
+  const other = normalizePayload({ days: [day({ name: "Press", oec: benchRef })] },
     undefined, [], [], undefined, current);
   expect(first(remapExerciseIds(current, other.program.days[0])).id).not.toBe(first(current).id);
 });
 
 it("pairs reordered same-name AI edits only by an unambiguous concrete version", () => {
-  const current = normalizePayload({ days: [day({ name: "BB Curl" }, { name: "Curl – Barbell" })] }).program.days[0];
-  const both = { name: "Barbell Curl" };
+  const current = normalizePayload({ days: [day({ name: "Press", oec: benchRef }, { name: "Press", oec: ohpRef })] }).program.days[0];
+  const both = { name: "Press" };
   const ambiguous = normalizePayload({ days: [day(both)] }, undefined, [], [], undefined, current);
   expect(ambiguous.warnings.some(w => w.code === "oec-unresolved")).toBe(true);
-  const reversed = normalizePayload({ days: [day({ ...both, oec: ref }, { ...both, oec: { ...ref, versionId: "barbell-curl" } })] },
+  const reversed = normalizePayload({ days: [day({ ...both, oec: ohpRef }, { ...both, oec: benchRef })] },
     undefined, [], [], undefined, current);
   const slots = (d: ProgramDay) => d.sections[0].groups.map(g => g.exercises[0].id);
   expect(slots(remapExerciseIds(current, reversed.program.days[0]))).toEqual(slots(current).reverse());
@@ -105,58 +112,65 @@ it("pairs reordered same-name AI edits only by an unambiguous concrete version",
 it("does not turn a known setup into an ambiguous name on a plain-text round trip", () => {
   const source = { title: "Squats", days: [day({ name: "Barbell Squat" }, { name: "Barbell Back Squat" })] };
   const { program, warnings } = parseProgramJson(JSON.stringify(source));
-  expect(first(program.days[0])).toMatchObject({ name: "Barbell Squat", canonicalExerciseId: "barbell-squat" });
+  expect(first(program.days[0])).toMatchObject({ name: "Barbell Squat", canonicalExerciseId: "SQA1.EQBB" });
   expect(warnings.filter(w => w.resolutionKind === "underspecified").map(w => w.rawName)).toEqual(["Barbell Back Squat"]);
 });
 
 it("keeps the concrete setup through variants, a replacement day and draft re-import", () => {
+  const standingRef = { ...oecRelease, code: "SFA1.EQBB.BPST", versionId: "SFA1.EQBB.BPST" };
   const source = {
     title: "Versions", weeks: 4,
-    days: [day({ name: "BB Curl", notes: "Per hand", variants: [
-      { weeks: [2], name: "Curl – Barbell" }, { weeks: [3], sets: 2 },
+    days: [day({ name: "Barbell Curl", notes: "Per hand", variants: [
+      { weeks: [2], name: "Standing Barbell Curl" }, { weeks: [3], sets: 2 },
     ] })],
-    overrides: [{ scope: "week", weekNumber: 4, reason: "Different setup", days: [day({ name: "Biceps Curls With Barbell" })] }],
+    overrides: [{ scope: "week", weekNumber: 4, reason: "Different setup", days: [day({ name: "Incline Dumbbell Curl" })] }],
   };
   const { program } = parseProgramJson(JSON.stringify(source));
   expect(program.import?.rawJson).toEqual(source);
   const draft = serializeDraft(program);
   expect(JSON.parse(draft).days[0].sections[0].groups[0].exercises[0]).toMatchObject({
-    name: "Barbell Curl", oec: { ...ref, versionId: "barbell-curl" },
-    variants: expect.arrayContaining([{ name: "Barbell Curl", weeks: [2], oec: ref }]),
+    name: "Barbell Curl", oec: ref,
+    variants: expect.arrayContaining([{ name: "Curl · Barbell · Standing", weeks: [2], oec: standingRef }]),
   });
   for (const p of [program, parseProgramJson(draft).program]) {
     const slots = getRenderableDays(p).map(first);
-    expect(slots.map(s => s.name)).toEqual(Array(4).fill("Barbell Curl"));
-    expect(slots.map(s => s.canonicalExerciseId)).toEqual(["barbell-curl", "curl-barbell", "barbell-curl", "biceps-curls-with-barbell"]);
+    expect(slots.map(s => s.canonicalExerciseId)).toEqual(["SFA1.EQBB", "SFA1.EQBB.BPST", "SFA1.EQBB", "SFA1.EQDB.BPNC"]);
     expect(slots.map(s => s.sets)).toEqual([3, 3, 2, 3]);
     expect(slots[0].notes).toBe("Per hand");
     expect(slots[0]).not.toHaveProperty("oec");
   }
 });
 
-it("resolves bare or prefixed unique codes and requires a choice for shared and partial codes", () => {
-  const source = { title: "Codes", days: [day(...["OEC: sha1.eqbb.excn", "CCA1", "STA5.RMTH", "SFA1.EQBB"].map(name => ({ name })))] };
+it("resolves bare or prefixed OEC codes directly and requires a choice for underspecified names", () => {
+  const source = { title: "Codes", days: [day(...["OEC: sha1.eqbb.excn", "CCA1", "SFA1.EQBB", "Back Squat", "Row"].map(name => ({ name })))] };
   const { program, warnings } = parseProgramJson(JSON.stringify(source));
-  expect(first(program.days[0])).toMatchObject({ name: "Clean Deadlift", canonicalExerciseId: "clean-deadlift" });
+  const initial = program.days[0].sections[0].groups.flatMap(g => g.exercises);
+  expect(initial.slice(0, 3)).toMatchObject([
+    { name: "Deadlift · Barbell · Clean Setup", canonicalExerciseId: "SHA1.EQBB.EXCN" },
+    { name: "Burpee", canonicalExerciseId: "CCA1" },
+    { name: "Barbell Curl", canonicalExerciseId: "SFA1.EQBB" },
+  ]);
   const choices = warnings.filter(w => w.resolutionKind === "underspecified");
   expect(choices.map(w => w.candidateExerciseIds)).toEqual([
-    ["4-count-burpees", "burpee", "burpees"], ["3-4-sit-up"], ["barbell-curl", "biceps-curls-with-barbell", "curl-barbell"],
+    ["SQA1.EQBB.RKBR", "SQA1.EQBB.RKHB", "SQA1.EQBB.RKLB"],
+    ["SRA1.EQBB.BPBT", "SRA1.EQCB", "SRA1.EQDB", "SRA1.EQMC"],
   ]);
-  const resolved = applyResolutions(program, choices.map((w, n) => ({ path: w.path, canonicalId: ["burpee", "3-4-sit-up", "curl-barbell"][n] })));
+  const resolved = applyResolutions(program, choices.map((w, n) => ({ path: w.path, canonicalId: ["SQA1.EQBB.RKHB", "SRA1.EQCB"][n] })));
   const exercises = resolved.days[0].sections[0].groups.flatMap(g => g.exercises);
-  expect(exercises.map(e => e.name)).toEqual(["Clean Deadlift", "Burpee", "3/4 Sit-Up", "Barbell Curl"]);
-  expect(exercises[3].canonicalExerciseId).toBe("curl-barbell");
+  expect(exercises.map(e => e.canonicalExerciseId)).toEqual([
+    "SHA1.EQBB.EXCN", "CCA1", "SFA1.EQBB", "SQA1.EQBB.RKHB", "SRA1.EQCB",
+  ]);
   expect(resolved.import?.rawJson).toEqual(source);
 });
 
 it("leaves conflicting or nameless references unresolved without borrowing a base ID", () => {
   const source = { title: "Invalid reference", weeks: 3, days: [day({
-    name: "BB Curl", variants: [
-      { weeks: [2], name: "Clean Deadlift", oec: ref }, { weeks: [3], oec: ref },
+    name: "Barbell Curl", variants: [
+      { weeks: [2], name: "Clean Deadlift", oec: ref }, { weeks: [3], canonicalExerciseId: "SFA1.EQBB" },
     ],
   })] };
   const { program, warnings } = parseProgramJson(JSON.stringify(source));
-  expect(program.days.map(d => first(d).canonicalExerciseId)).toEqual(["barbell-curl", undefined, undefined]);
+  expect(program.days.map(d => first(d).canonicalExerciseId)).toEqual(["SFA1.EQBB", undefined, undefined]);
   expect(warnings.filter(w => w.code === "oec-unresolved").map(w => w.rawName)).toEqual(["Clean Deadlift", "Unnamed Exercise"]);
   expect(program.import?.rawJson).toEqual(source);
 });

@@ -1,16 +1,19 @@
 # Open Exercise Codes in trAIner
 
-The Library shows one preferred name for each approved synonym group. Search by a familiar label, an approved abbreviation or an OEC code. Expand a result to see its code, how specific it is and any other setups. Select the setup you used to see its previous weights. The same exercise on different machines can have different load scales.
+trAIner uses [Open Exercise Codes (OEC)](https://github.com/drj613/open-exercise-codes) directly as its single built-in exercise catalog and identity model. Every built-in exercise ID is an OEC expression (for example `SFA1.EQBB` for Barbell Curl, `SHA3.EQMC` for Machine Hip Thrust, or `SQA1.EQBB.RKHB` for High-Bar Back Squat).
 
-For example, **Barbell Curl**, **Biceps Curls With Barbell** and **Curl – Barbell** share `SFA1.EQBB`. Each has a separate history. A program that says **BB Curl** displays **Barbell Curl**. One that says **Curl – Barbell** also displays **Barbell Curl**, with the original setup shown in the import preview. The previous sets come from `curl-barbell` in the second case.
+Search in the Library or Import review by readable exercise name, common abbreviation (such as `RDL`, `OHP`, `BB Curl`), or OEC code. Each exercise shows its OEC code, movement pattern, equipment, modifiers, and muscle targets.
 
 ## Importing a routine
 
-Readable names still work. The importer checks whole names and approved aliases, honors personal mappings and keeps the original JSON. Some older search terms need confirmation because they omit a detail. For example, a 90/90 stretch could mean a different task from a hip switch. Unspecified movements and alternatives keep their existing choice or custom flow.
+Readable names, common abbreviations, and OEC codes all resolve locally using the bundled OEC compositional resolver.
 
-A code can go in the name field. `SHA1.EQBB.EXCN` identifies Clean Deadlift. `CCA1` needs a selection because Burpee and 4-count burpees share it. An incomplete match can require a choice even when there is only one suggestion. Invalid codes and mismatched references stay available to correct. A sequence or choice remains one catalog entry and never creates extra logged sets.
+- **Exact & semantic matching:** Names like `Machine Hip Thrust`, `Barbell Romanian Deadlift`, `Backward Sled Drag`, or `Standing Cable Hip Abduction` resolve directly to their OEC expression — including dynamically composed valid OEC codes (for example `SGA1.EQCB.BPST`) when the base movement and modifiers are valid in the OEC registry.
+- **Ambiguous names:** Broad names that omit a key setup detail (such as `Back Squat` or `Bench Press`) prompt you to choose the specific OEC variation in Import Review.
+- **Explicit OEC codes:** A code can go directly in the exercise name field (e.g. `SHA1.EQBB.EXCN` for Clean Deadlift) or in a verified `oec` reference on JSON drafts. Invalid codes and mismatched references stay flagged for correction.
+- **Custom exercises:** Unmatched exercises can still be mapped manually, remembered as a personal alias, or kept as custom exercises.
 
-Drafts can carry a verified reference alongside a readable name. This example keeps a particular setup across an edit or re-import.
+Drafts can carry a verified reference alongside a readable name to preserve exact identity across an edit or re-import:
 
 ```json
 {
@@ -22,40 +25,38 @@ Drafts can carry a verified reference alongside a readable name. This example ke
     "registryRelease": "trainer-draft-2",
     "mappingRelease": "trainer-private-2",
     "code": "SFA1.EQBB",
-    "versionId": "curl-barbell"
+    "versionId": "SFA1.EQBB"
   }
 }
 ```
 
-The reference must agree with the name and any supplied version. Draft serialization emits it only for a fully specified single exercise. A variant that changes the exercise includes its own name. A dose-only variant inherits the base setup. AI edits keep an existing unique setup when repeating its name. If two different setups have the same name, carry their references through the edit.
+## What stays local & backwards compatibility
 
-## What stays local
+All OEC matching runs 100% locally in the browser with no external network requests. The app ships three compact checked-in OEC bundles under `src/lib/oec/`:
 
-The app ships a compact offline index of the pinned catalog. It covers 3,510 built-in IDs, 2,970 preferred names and 532 approved alias spellings. The index supports exact lookups within this draft. Free-form descriptions outside the index still use trAIner’s review flow. No external lookup service receives routine text or history.
+- `registry.generated.json` — the OEC registry (registered expressions, movement base concepts, and modifier axes).
+- `mapping.generated.json` — OEC lexical rules and synonyms used by the compositional resolver.
+- `metadata.generated.json` — release manifest, per-base muscle profiles, and legacy ID redirects.
 
-The workout slot identifies a prescription. The concrete exercise ID identifies a setup. OEC describes movement and supplies the preferred display grouping. Some codes describe several preferred groups. Changing groups must never create a history redirect. Existing metadata, corrections, filters, units, workout snapshots and volume analysis stay attached to the original records. A known custom ID wins over a same-named built-in when reading history. The name-only fallback remains unchanged.
+Existing workout logs, programs, saved aliases, normalization overrides, and backups created with pre-OEC trAIner IDs (such as `barbell-curl` or `hip-thrust-machine`) are transparently redirected to their corresponding OEC codes via `legacyRedirects`. IndexedDB remains at v10 and backup export remains at v2 with no destructive migration required.
 
-There is no installation-time database write or schema upgrade for OEC. IndexedDB stays at v10 and backup export stays at v2. Reverting the integration leaves existing records readable by the previous build. Keep the original backup when testing a release change.
+## Verification and syncing from OEC
 
-## Verification and regeneration
-
-Normal builds use the checked-in table. Run the checks from the app root.
+Normal builds use the checked-in bundles in `src/lib/oec/`. Run the verification checks from the app root:
 
 ```sh
 bun run catalog:check
 bun run typecheck
 bun run lint
-bun run test --runInBand
-bun run test:e2e:production
+bun run test
+bun run test:e2e
 ```
 
-The production build includes the index in the initial app bundle. The service worker caches that bundle and its styles at installation. The mobile regression test checks the cache before the first offline reopen, swaps setups, reuses a set, reloads and completes the workout.
-
-To reproduce the table with a local copy of the pinned OEC profile in `dist/trainer`, run the following commands.
+To sync the checked-in OEC bundles from a local checkout of `open-exercise-codes` (built into `dist/trainer/`):
 
 ```sh
-bun run oec:generate /path/to/open-exercise-codes
+bun run oec:sync /path/to/open-exercise-codes
 bun run catalog:check
 ```
 
-The generator verifies the exact source catalog, manifest, registry, mapping, canonical groups and crosswalk. It writes only ID relationships, codes, match precision, approved alias indexes and release metadata. Keep the source bundles outside this repository. The checked-in verifier rejects changes to either the source bytes or the output. To adopt a new release, reconcile entries by ID, check changed groups and alias ownership, then update the pinned digests and tests together. The preferred ID must match the approved display name within its group. Array order has no identity meaning.
+`oec:sync` validates the source OEC bundle, strips unused build-only tables (`ledger`, `semanticDiff`, `lexicalRules.catalogue`), computes base-concept muscle profiles and legacy ID redirects, and writes the three generated JSON files in `src/lib/oec/`. `catalog:check` verifies every registered OEC expression, metadata entry, and mapping rule.

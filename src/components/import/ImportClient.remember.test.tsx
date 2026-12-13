@@ -186,18 +186,18 @@ describe("ImportClient: import choices are local by default", () => {
     expect(screen.getByText("4 exercises mapped to catalog")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /save program/i }));
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));
-    expect(collectNamed(savedProgram(), "High Bar Back Squat").map((e) => e.canonicalExerciseId)).toEqual(Array(4).fill("barbell-high-bar-squat"));
+    expect(collectNamed(savedProgram(), "High Bar Back Squat").map((e) => e.canonicalExerciseId)).toEqual(Array(4).fill("SQA1.RKHB"));
   });
 
   it("explains the selected version as the saved outcome instead of asking for it again", async () => {
-    const user = await chooseVersion("barbell-high-bar-squat", fourWeekJson);
+    const user = await chooseVersion("SQA1.EQBB.RKHB", fourWeekJson);
     await user.click(screen.getByRole("button", { name: /review import/i }));
     expect(screen.queryByText("Back Squat needs a specific version chosen.")).not.toBeInTheDocument();
-    expect(screen.getByText(/Back Squat will link to High Bar Back Squat and keep its name/)).toBeInTheDocument();
+    expect(screen.getByText(/Back Squat will link to Barbell High-Bar Back Squat and keep its name/)).toBeInTheDocument();
     expect(screen.getByText(/Further review is optional/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /save program/i }));
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));
-    expect(collectNamed(savedProgram(), "Back Squat").map((e) => e.canonicalExerciseId)).toEqual(Array(4).fill("barbell-high-bar-squat"));
+    expect(collectNamed(savedProgram(), "Back Squat").map((e) => e.canonicalExerciseId)).toEqual(Array(4).fill("SQA1.EQBB.RKHB"));
   });
 
   it("describes a custom choice as keeping its name without a catalog link", async () => {
@@ -214,14 +214,14 @@ describe("ImportClient: import choices are local by default", () => {
   });
 
   it("saves the choice into the program and remembers nothing", async () => {
-    const user = await chooseVersion("barbell-high-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKHB");
     await reviewAndSave(user);
 
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));
     // The effect, not a spinner: all eight occurrences carry the choice.
     expect(
       collectNamed(savedProgram(), "Back Squat").map((e) => e.canonicalExerciseId),
-    ).toEqual(Array(8).fill("barbell-high-bar-squat"));
+    ).toEqual(Array(8).fill("SQA1.EQBB.RKHB"));
     // ...and nothing was written to the global alias table. Read from storage,
     // not from a spy: an empty table cannot be satisfied by a write that was
     // attempted and swallowed.
@@ -230,7 +230,7 @@ describe("ImportClient: import choices are local by default", () => {
   });
 
   it("persists exactly one bulk alias write for an explicit Remember", async () => {
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
     await reviewAndSave(user);
 
@@ -244,7 +244,7 @@ describe("ImportClient: import choices are local by default", () => {
       {
         alias: "Back Squat",
         normalizedAlias: "back squat",
-        canonicalExerciseId: "barbell-low-bar-squat",
+        canonicalExerciseId: "SQA1.EQBB.RKLB",
         provenance: "remembered",
       },
     ]);
@@ -254,7 +254,7 @@ describe("ImportClient: import choices are local by default", () => {
   it("keeps the import when a remembered name is already taken", async () => {
     await aliasRepo.putRaw(danglingBackSquatAlias);
 
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
     await reviewAndSave(user);
 
@@ -262,7 +262,7 @@ describe("ImportClient: import choices are local by default", () => {
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));
     expect(
       collectNamed(savedProgram(), "Back Squat").map((e) => e.canonicalExerciseId),
-    ).toEqual(Array(8).fill("barbell-low-bar-squat"));
+    ).toEqual(Array(8).fill("SQA1.EQBB.RKLB"));
 
     // The occupied token is never overwritten, and no batch is attempted that
     // the store would only reject.
@@ -286,7 +286,7 @@ describe("ImportClient: import choices are local by default", () => {
   it("offers the save again once the user changes their mind", async () => {
     await aliasRepo.putRaw(danglingBackSquatAlias);
 
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
     await reviewAndSave(user);
     await screen.findByRole("button", { name: /open program/i });
@@ -306,14 +306,14 @@ describe("ImportClient: import choices are local by default", () => {
     // losing the routine is not.
     saveManySpy.mockRejectedValue(new Error("ConstraintError"));
 
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
     await reviewAndSave(user);
 
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));
     expect(
       collectNamed(savedProgram(), "Back Squat").map((e) => e.canonicalExerciseId),
-    ).toEqual(Array(8).fill("barbell-low-bar-squat"));
+    ).toEqual(Array(8).fill("SQA1.EQBB.RKLB"));
     expect(saveManySpy).toHaveBeenCalledTimes(1);
 
     const notice = await screen.findByText(/routine is saved/i);
@@ -330,7 +330,7 @@ describe("ImportClient: what a failed or repeated save must not do", () => {
     // leave a mapping pointing at nothing they can see.
     mockSaveProgram.mockRejectedValue(new Error("QuotaExceededError"));
 
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
     await reviewAndSave(user);
 
@@ -342,7 +342,7 @@ describe("ImportClient: what a failed or repeated save must not do", () => {
   });
 
   it("does not remember a stale tick after the choice becomes ambiguous and settles elsewhere", async () => {
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
 
     // Split the occurrences, which makes Remember impossible...
@@ -352,11 +352,11 @@ describe("ImportClient: what a failed or repeated save must not do", () => {
     const occurrence = screen.getByLabelText(
       "Choose version for Back Squat at days.2.sections.0.groups.0.exercises.0",
     );
-    await user.selectOptions(occurrence, "barbell-high-bar-squat");
+    await user.selectOptions(occurrence, "SQA1.EQBB.RKHB");
     expect(rememberBox()).toBeDisabled();
 
     // ...then settle every occurrence on a version the user never ticked for.
-    await user.selectOptions(occurrence, "barbell-low-bar-squat");
+    await user.selectOptions(occurrence, "SQA1.EQBB.RKLB");
     expect(rememberBox()).not.toBeChecked();
 
     await reviewAndSave(user);
@@ -371,14 +371,14 @@ describe("ImportClient: what a failed or repeated save must not do", () => {
     // fresh program id, which used to leave two documents for one routine.
     await aliasRepo.putRaw(danglingBackSquatAlias);
 
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
     await reviewAndSave(user);
     await screen.findByRole("button", { name: /open program/i });
 
     await user.click(screen.getByRole("button", { name: /back/i }));
     await user.click(screen.getByRole("button", { name: /back/i }));
-    await user.selectOptions(await pasteAndValidate(user), "barbell-high-bar-squat");
+    await user.selectOptions(await pasteAndValidate(user), "SQA1.EQBB.RKHB");
     await reviewAndSave(user);
 
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(2));
@@ -396,7 +396,7 @@ describe("ImportClient: what a failed or repeated save must not do", () => {
   it("saves a different paste as a new routine instead of overwriting the first", async () => {
     await aliasRepo.putRaw(danglingBackSquatAlias);
 
-    const user = await chooseVersion("barbell-low-bar-squat");
+    const user = await chooseVersion("SQA1.EQBB.RKLB");
     await user.click(rememberBox());
     await reviewAndSave(user);
     await screen.findByRole("button", { name: /open program/i });
@@ -405,7 +405,7 @@ describe("ImportClient: what a failed or repeated save must not do", () => {
     await user.click(screen.getByRole("button", { name: /back/i }));
     await user.selectOptions(
       await pasteAndValidate(user, fourWeekJson),
-      "barbell-high-bar-squat",
+      "SQA1.EQBB.RKHB",
     );
     await reviewAndSave(user);
 
@@ -419,7 +419,7 @@ describe("ImportClient: what a failed or repeated save must not do", () => {
   });
 
   it("counts stored exercises in the confirm summary, not occurrence paths", async () => {
-    const user = await chooseVersion("barbell-high-bar-squat", fourWeekJson);
+    const user = await chooseVersion("SQA1.EQBB.RKHB", fourWeekJson);
     await user.click(screen.getByRole("button", { name: /review import/i }));
     // One warning path; four week-clones actually mapped.
     expect(screen.getByText(/4 exercises mapped to catalog/i)).toBeInTheDocument();
@@ -442,7 +442,7 @@ describe("ImportClient: a decision that reaches no exercise", () => {
     // returning 0 at unit level, and the resolve row's "won't apply" copy —
     // but nothing asserted the composition: that the confirm step then makes
     // no claim at all rather than claiming "0 exercises mapped".
-    const user = await chooseVersion("barbell-high-bar-squat", ambiguousDayJson);
+    const user = await chooseVersion("SQA1.EQBB.RKHB", ambiguousDayJson);
     expect(screen.getByText(/won't apply/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /review import/i }));
@@ -475,7 +475,7 @@ describe("ImportClient: a Remember tick that could never take effect", () => {
     // The import itself still carries the answer...
     expect(
       collectNamed(savedProgram(), "Back Squat or Lunge").map((e) => e.canonicalExerciseId),
-    ).toEqual(["barbell-back-squat"]);
+    ).toEqual(["SQA1.EQBB.RKBR"]);
     // ...and no unreadable row was written for it.
     expect(await storedAliases()).toEqual([]);
   });

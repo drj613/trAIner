@@ -15,11 +15,10 @@ import type { UserExerciseDocument } from "@/lib/programs/types";
 
 /**
  * A hand-built catalogue rather than the shipped one. Ordering claims have to
- * be provable, and the shipped catalogue's 3,175 entries make "did the sort run
- * at all?" indistinguishable from "did it run correctly?". Every id, name and
- * modifier list below is copied verbatim from `exercises.generated.json`, so
- * the fixture stays honest about real data while staying small enough to reason
- * about.
+ * be provable, and the shipped catalogue's 4,000+ entries make "did the sort
+ * run at all?" indistinguishable from "did it run correctly?". Every movement
+ * and modifier id below uses real OEC registry codes, so the fixture stays
+ * honest about real sort orders while staying small enough to reason about.
  */
 function catalogItem(
   id: string,
@@ -44,33 +43,33 @@ function catalogItem(
 }
 
 export const squatCatalogItems: ExerciseCatalogItem[] = [
-  catalogItem("barbell-squat", "Barbell Squat", "squat", ["barbell", "back-rack"], "quads", ["barbell"]),
+  catalogItem("SQA1.EQBB.RKBR", "Barbell Squat", "SQA1", ["EQBB", "RKBR"], "quads", ["barbell"]),
   catalogItem(
-    "barbell-high-bar-squat",
+    "SQA1.EQBB.RKHB",
     "High Bar Back Squat",
-    "squat",
-    ["barbell", "back-rack", "high-bar"],
+    "SQA1",
+    ["EQBB", "RKHB"],
     "quads",
     ["barbell"],
     ["high bar squat"],
   ),
   catalogItem(
-    "barbell-low-bar-squat",
+    "SQA1.EQBB.RKLB",
     "Low Bar Back Squat",
-    "squat",
-    ["barbell", "back-rack", "low-bar"],
+    "SQA1",
+    ["EQBB", "RKLB"],
     "glutes",
     ["barbell"],
   ),
-  catalogItem("squat--kettlebell", "Kettlebell Squat", "squat", ["kettlebell"], "glutes", ["kettlebell"]),
-  catalogItem("barbell-bench-press", "Barbell Bench Press", "bench-press", ["barbell"], "chest", ["barbell"]),
-  // Its family is "Pull-up and Pulldown" but its own name, aliases and muscle
+  catalogItem("SQA1.EQKB", "Kettlebell Squat", "SQA1", ["EQKB"], "glutes", ["kettlebell"]),
+  catalogItem("SPA1.EQBB", "Barbell Bench Press", "SPA1", ["EQBB"], "chest", ["barbell"]),
+  // Its family is "Pull-up" (SUA1) but its own name, aliases and muscle
   // contain no "pull-up", so a query for the family name can only reach it
   // through the family row.
-  catalogItem("cable-pulldown", "cable pulldown", "pull-up-pulldown", ["cable"], "lats", ["cable"]),
-  // The known catalogue defect, carried to final review: `movementId: null`,
-  // no modifiers, named almost identically to the generic `barbell-squat`. It
-  // must stand alone, not pretend to be a child of the Squat family.
+  catalogItem("SUA1.EQCB", "Cable Lat Pull", "SUA1", ["EQCB"], "lats", ["cable"]),
+  // An unassigned entry (`movementId: undefined`, no modifiers) named almost
+  // identically to the generic squat. It must stand alone, not pretend to be a
+  // child of the Squat family.
   catalogItem("barbell-back-squat", "Barbell Back Squat", undefined, [], "quads", ["barbell"]),
   catalogItem("ab-wheel-rollout", "Ab Wheel Rollout", undefined, [], "abdominals", ["wheel"]),
 ];
@@ -122,15 +121,15 @@ export function makeSquatCatalogFixture(
   };
 
   const squatItems: SelectableExercise[] = [
-    bundled("squat--kettlebell"),
+    bundled("SQA1.EQKB"),
     bundled("ab-wheel-rollout"),
-    bundled("barbell-low-bar-squat"),
-    bundled("barbell-bench-press"),
-    bundled("cable-pulldown"),
+    bundled("SQA1.EQBB.RKLB"),
+    bundled("SPA1.EQBB"),
+    bundled("SUA1.EQCB"),
     { id: squatUserExercise.id, name: squatUserExercise.name, source: "user", userExercise: squatUserExercise },
-    bundled("barbell-high-bar-squat"),
+    bundled("SQA1.EQBB.RKHB"),
     bundled("barbell-back-squat"),
-    bundled("barbell-squat"),
+    bundled("SQA1.EQBB.RKBR"),
   ];
 
   return { squatItems, resolve, context };

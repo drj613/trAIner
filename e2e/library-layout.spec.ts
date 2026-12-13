@@ -10,5 +10,5 @@ test("Library previews keep filters and category controls within a phone viewpor
   const bounds = await category.boundingBox();
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
   await category.click();
-  await expect(page.getByText("Hip Abduction – Band", { exact: true })).toBeVisible();
+  await expect(page.getByText("Side kick", { exact: true })).toBeVisible();
 });

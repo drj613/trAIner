@@ -47,7 +47,7 @@ describe("ExercisePickerSheet — nested versions", () => {
     await search(user, "high bar back squat");
 
     expect(squatFamily()).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /High Bar Back Squat/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Barbell High-Bar Back Squat/ })).toBeInTheDocument();
   });
 
   // THE INVARIANT. A family names a group of exercises, not an exercise; if it
@@ -66,7 +66,7 @@ describe("ExercisePickerSheet — nested versions", () => {
     // Canary: the sheet is working — a concrete version under the same family
     // selects as soon as it is reachable again.
     await user.click(squatFamily());
-    await user.click(screen.getByRole("button", { name: /High Bar Back Squat/ }));
+    await user.click(screen.getByRole("button", { name: /Barbell High-Bar Back Squat/ }));
     expect(screen.getByRole("button", { name: "Add 1 exercise" })).toBeEnabled();
     expect(onAdd).not.toHaveBeenCalled();
   });
@@ -76,36 +76,33 @@ describe("ExercisePickerSheet — nested versions", () => {
     const onAdd = renderPicker();
     await search(user, "high bar back squat");
 
-    await user.click(screen.getByRole("button", { name: /High Bar Back Squat/ }));
+    await user.click(screen.getByRole("button", { name: /Barbell High-Bar Back Squat/ }));
     await user.click(screen.getByRole("button", { name: "Add 1 exercise" }));
 
     // The whole catalogue entry, not a name-and-id stub: the routine builder
     // copies `muscles` and `equipment` straight off it onto the stored exercise.
     expect(onAdd).toHaveBeenCalledWith([
       expect.objectContaining({
-        id: "barbell-high-bar-squat",
-        name: "High Bar Back Squat",
-        equipment: ["barbell", "rack"],
+        id: "SQA1.EQBB.RKHB",
+        name: "Barbell High-Bar Back Squat",
+        equipment: ["barbell"],
         muscles: { primary: ["quads", "glutes"], secondary: expect.arrayContaining(["hamstrings"]) },
       }),
     ]);
   });
 
-  it("offers one preferred OEC name and keeps an alternate setup selectable by its own ID", async () => {
+  it("finds a concrete OEC exercise by its canonical OEC code and adds it by its OEC ID", async () => {
     const user = userEvent.setup();
     const onAdd = renderPicker();
-    await search(user, "BB Curl");
-    expect(screen.getByRole("button", { name: /^Barbell Curl / })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("button", { name: /^Curl – Barbell/ })).toBeNull();
+    await search(user, "SFA1.EQBB");
+    const barbellCurl = screen.getByRole("button", { name: /^Barbell Curl / });
+    expect(barbellCurl).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Other setups for Barbell Curl" })).toBeNull();
 
-    const setups = screen.getByRole("button", { name: "Other setups for Barbell Curl" });
-    await user.click(setups);
-    await user.click(screen.getByRole("button", { name: /^Curl – Barbell/ }));
-    await user.click(setups);
-    expect(setups).toHaveTextContent("1 selected");
+    await user.click(barbellCurl);
     await user.click(screen.getByRole("button", { name: "Add 1 exercise" }));
     expect(onAdd).toHaveBeenCalledWith([
-      expect.objectContaining({ id: "curl-barbell", name: "Curl – Barbell", equipment: [] }),
+      expect.objectContaining({ id: "SFA1.EQBB", name: "Barbell Curl", equipment: ["barbell"] }),
     ]);
   });
 
@@ -115,11 +112,11 @@ describe("ExercisePickerSheet — nested versions", () => {
 
     // No query: families are listed, their versions are not.
     const family = squatFamily();
-    expect(screen.queryByRole("button", { name: /High Bar Back Squat/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Barbell High-Bar Back Squat/ })).toBeNull();
 
     await user.click(family);
 
-    expect(screen.getByRole("button", { name: /High Bar Back Squat/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Barbell High-Bar Back Squat/ })).toBeInTheDocument();
   });
 
   it("offers the user's own exercises alongside the bundled catalogue", async () => {
@@ -136,7 +133,7 @@ describe("ExercisePickerSheet — nested versions", () => {
   it("says how many matches it is not showing rather than rendering the whole catalogue", async () => {
     const user = userEvent.setup();
     renderPicker();
-    await search(user, "squat");
+    await search(user, "barbell");
 
     expect(screen.getByText(/more matches/)).toBeInTheDocument();
   });
@@ -152,6 +149,6 @@ describe("ExercisePickerSheet — nested versions", () => {
     await user.click(screen.getByRole("button", { name: "abs" }));
 
     expect(screen.queryByRole("button", { name: /Squat movement/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /High Bar Back Squat/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Barbell High-Bar Back Squat/ })).toBeNull();
   });
 });

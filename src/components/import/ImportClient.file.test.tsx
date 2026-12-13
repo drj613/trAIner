@@ -249,7 +249,7 @@ describe("ImportClient file input", () => {
     chooseFile(selectedFile(backSquatJson));
     await waitFor(() => expect(screen.getByRole("textbox", { name: /routine text/i })).toHaveValue(backSquatJson));
     await user.click(screen.getByRole("button", { name: "Validate →" }));
-    await user.selectOptions(await screen.findByLabelText("Choose version for Back Squat"), "barbell-high-bar-squat");
+    await user.selectOptions(await screen.findByLabelText("Choose version for Back Squat"), "SQA1.EQBB.RKHB");
     await user.click(screen.getByRole("button", { name: /review import/i }));
     await user.click(await screen.findByRole("button", { name: /^Select Lower/ }));
     const sets = await screen.findByLabelText("Sets");
@@ -264,18 +264,18 @@ describe("ImportClient file input", () => {
     await waitFor(() => expect(mockSaveProgram).toHaveBeenCalledTimes(1));
     const saved = mockSaveProgram.mock.calls[0][0] as ProgramDocument;
     const exercise = getRenderableDays(saved)[0].sections[0].groups[0].exercises[0];
-    expect(exercise).toMatchObject({ canonicalExerciseId: "barbell-high-bar-squat", sets: 5 });
+    expect(exercise).toMatchObject({ canonicalExerciseId: "SQA1.EQBB.RKHB", sets: 5 });
   });
 
   it("keeps the selected setup on the template when the first week is a swap", async () => {
     const user = userEvent.setup();
-    const source = "# Arms — 3 weeks\n## Day 1 — Upper\n- SFA1.EQBB | 3x10 | modifiers: slow" +
+    const source = "# Lower — 3 weeks\n## Day 1 — Lower\n- Back Squat | 3x10 | modifiers: slow" +
       "\n  - Week 1 | swap: Barbell Bench Press | 3x8 | 185 lb | primary: chest";
     render(<ImportClient />, { wrapper: MemoryRouter });
-    chooseFile(selectedFile(source, "arms.md"));
-    await screen.findByText("Loaded arms.md");
+    chooseFile(selectedFile(source, "lower.md"));
+    await screen.findByText("Loaded lower.md");
     await user.click(screen.getByRole("button", { name: /validate/i }));
-    await user.selectOptions(await screen.findByLabelText("Choose version for SFA1.EQBB"), "barbell-curl");
+    await user.selectOptions(await screen.findByLabelText("Choose version for Back Squat"), "SQA1.EQBB.RKHB");
     await user.click(screen.getByRole("button", { name: /review import/i }));
     const save = await screen.findByRole("button", { name: /save program/i });
     const missing = screen.queryByText(/needs? a primary muscle/i);
@@ -284,8 +284,8 @@ describe("ImportClient file input", () => {
     const saved = mockSaveProgram.mock.calls[0][0] as ProgramDocument;
     const base = saved.editing!.templateDays[0].sections[0].groups[0].exercises[0];
     const weeks = getRenderableDays(saved).map(day => day.sections[0].groups[0].exercises[0]);
-    expect(weeks[0]).toMatchObject({ canonicalExerciseId: "barbell-bench-press", tags: { primary: ["chest"] } });
-    expect(base).toMatchObject({ canonicalExerciseId: "barbell-curl", tags: { primary: ["biceps"], modifiers: ["slow"] } });
+    expect(weeks[0]).toMatchObject({ canonicalExerciseId: "SPA1.EQBB", tags: { primary: ["chest"] } });
+    expect(base).toMatchObject({ canonicalExerciseId: "SQA1.EQBB.RKHB", tags: { primary: ["quads", "glutes"], modifiers: ["slow"] } });
     expect(weeks[1]).toEqual(base);
     expect(missing).toBeNull();
   });

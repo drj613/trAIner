@@ -14,16 +14,15 @@ import {
 import { userExerciseRepo } from "@/lib/storage/userExerciseRepo";
 import { ExerciseNormalizationProvider, useExerciseNormalization } from "./ExerciseNormalizationProvider";
 
-// `Hatfield Squat` is a real catalogue entry (`ssb-hatfield-squat`) carrying
-// `movementId: null`, so it resolves to a concrete exercise with NO family
-// until an override assigns one. That makes it the honest fixture for "a
-// committed correction changes what the resolver returns": the movement name
-// flips from absent to `Squat` and nothing else about the entry moves.
+// `Hatfield Squat` is not a bundled OEC entry, so it resolves as standalone
+// with NO family until an override assigns one. That makes it the honest
+// fixture for "a committed correction changes what the resolver returns": the
+// movement name flips from absent to `Squat` and nothing else moves.
 const hatfieldSquatOverride: NormalizationOverrideSaveInput = {
-  targetKind: "exercise-id",
-  targetValue: "ssb-hatfield-squat",
-  movementId: "squat",
-  movementModifierIds: ["barbell"],
+  targetKind: "normalized-name",
+  targetValue: "Hatfield Squat",
+  movementId: "SQA1",
+  movementModifierIds: ["EQBB"],
 };
 
 type ObservedSnapshot = {
@@ -133,7 +132,7 @@ describe("ExerciseNormalizationProvider", () => {
     // three new rows together.
     await act(async () => {
       await aliasRepo.save(
-        { alias: "Hatfield Squat", canonicalExerciseId: "barbell-high-bar-squat", provenance: "remembered" },
+        { alias: "Hatfield Squat", canonicalExerciseId: "SQA1.EQBB.RKHB", provenance: "remembered" },
         { dispatch: false },
       );
       await userExerciseRepo.save("My squat", { dispatch: false });
@@ -228,7 +227,7 @@ describe("ExerciseNormalizationProvider", () => {
         id: "unreadable-alias",
         alias: 42,
         normalizedAlias: 42,
-        canonicalExerciseId: "barbell-high-bar-squat",
+        canonicalExerciseId: "SQA1.EQBB.RKHB",
         provenance: "remembered",
         createdAt: "2026-08-18T00:00:00.000Z",
       } as unknown as AliasDocument,

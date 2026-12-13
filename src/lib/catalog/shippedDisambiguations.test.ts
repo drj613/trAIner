@@ -36,21 +36,30 @@ test("every shipped rule references only real catalogue ids", () => {
 
 test("back squat returns the spec's canonical underspecified choice", () => {
   const result = expectUnderspecified("Back Squat");
-  expect(result.movementId).toBe("squat");
+  expect(result.movementId).toBe("SQA1");
   expect(result.candidates.map((candidate) => candidate.exerciseId)).toEqual([
-    "barbell-squat",
-    "barbell-high-bar-squat",
-    "barbell-low-bar-squat",
+    "SQA1.EQBB.RKBR",
+    "SQA1.EQBB.RKHB",
+    "SQA1.EQBB.RKLB",
   ]);
-  expect([...result.matchedModifierIds].sort()).toEqual(["back-rack", "barbell"]);
+  expect([...result.matchedModifierIds].sort()).toEqual(["EQBB", "RKBR"]);
 });
 
 test("exact concrete names bypass the underspecified choice", () => {
   const result = matchExercise("High Bar Back Squat");
-  expect(result).toMatchObject({ kind: "matched", item: { id: "barbell-high-bar-squat" } });
+  expect(result).toMatchObject({ kind: "matched", item: { id: "SQA1.RKHB" } });
 
   const lowBar = matchExercise("Low Bar Back Squat");
-  expect(lowBar).toMatchObject({ kind: "matched", item: { id: "barbell-low-bar-squat" } });
+  expect(lowBar).toMatchObject({ kind: "matched", item: { id: "SQA1.RKLB" } });
+
+  expect(matchExercise("Barbell High-Bar Back Squat")).toMatchObject({
+    kind: "matched",
+    item: { id: "SQA1.EQBB.RKHB" },
+  });
+  expect(matchExercise("Barbell Low-Bar Back Squat")).toMatchObject({
+    kind: "matched",
+    item: { id: "SQA1.EQBB.RKLB" },
+  });
 });
 
 test("a saved user alias outranks the reviewed back squat rule", () => {
@@ -58,7 +67,7 @@ test("a saved user alias outranks the reviewed back squat rule", () => {
     id: "alias-1",
     alias: "Back Squat",
     normalizedAlias: "back squat",
-    canonicalExerciseId: "barbell-low-bar-squat",
+    canonicalExerciseId: "SQA1.EQBB.RKLB",
     provenance: "remembered",
     createdAt: "2026-08-18T00:00:00.000Z",
   };
@@ -66,51 +75,47 @@ test("a saved user alias outranks the reviewed back squat rule", () => {
   expect(result).toMatchObject({
     kind: "matched",
     via: "user-alias",
-    item: { id: "barbell-low-bar-squat" },
+    item: { id: "SQA1.EQBB.RKLB" },
   });
 });
 
 // Every shipped rule pinned in full: token -> movement family + exact ordered
 // candidate list. `toContain`-style spot checks let truncation and wrong-family
 // mutations survive, so each rule is asserted with `toEqual`.
-// `squat--kettlebell` ("Kettlebell Squat") is assigned to the squat family with
-// the `kettlebell` modifier, so it belongs here on exactly the footing
-// `dumbbell-squat` and `bodyweight-squat` already stand on. Appended last so the
-// generic barbell option keeps the leading position.
 const squatCandidates = [
-  "barbell-squat",
-  "squat--barbell--front-rack",
-  "bodyweight-squat",
-  "dumbbell-squat",
-  "squat--kettlebell",
+  "SQA1.EQBB.RKBR",
+  "SQA1.EQBB.RKFR",
+  "SQA1.EQBW",
+  "SQA1.EQDB",
+  "SQA1.EQKB",
 ];
-const backSquatCandidates = ["barbell-squat", "barbell-high-bar-squat", "barbell-low-bar-squat"];
+const backSquatCandidates = ["SQA1.EQBB.RKBR", "SQA1.EQBB.RKHB", "SQA1.EQBB.RKLB"];
 const lateralRaiseCandidates = [
-  "lateral-raise-dumbbell",
-  "cable-lateral-raise",
-  "lateral-raise-machine",
-  "lateral-raise-with-bands",
+  "SSA1.EQDB",
+  "SSA1.EQCB",
+  "SSA1.EQMC",
+  "SSA1.EQBD",
 ];
-const splitSquatCandidates = ["lunge-split-squat--bodyweight", "bulgarian-split-squat", "dumbbell-split-squat"];
+const splitSquatCandidates = ["SLA2.EQBW", "SLA2.PRRF", "SLA2.EQDB"];
 
 test.each([
-  { token: "Barbell Back Squat", movementId: "squat", candidates: backSquatCandidates },
-  { token: "Squat", movementId: "squat", candidates: squatCandidates },
-  { token: "Squats", movementId: "squat", candidates: squatCandidates },
+  { token: "Barbell Back Squat", movementId: "SQA1", candidates: backSquatCandidates },
+  { token: "Squat", movementId: "SQA1", candidates: squatCandidates },
+  { token: "Squats", movementId: "SQA1", candidates: squatCandidates },
   {
     token: "Row",
-    movementId: "row",
-    candidates: ["bent-over-barbell-row", "row--cable", "row--dumbbell", "row--machine"],
+    movementId: "SRA1",
+    candidates: ["SRA1.EQBB.BPBT", "SRA1.EQCB", "SRA1.EQDB", "SRA1.EQMC"],
   },
-  { token: "Lateral Raise", movementId: "raise-fly", candidates: lateralRaiseCandidates },
-  { token: "Lateral Raises", movementId: "raise-fly", candidates: lateralRaiseCandidates },
+  { token: "Lateral Raise", movementId: "SSA1", candidates: lateralRaiseCandidates },
+  { token: "Lateral Raises", movementId: "SSA1", candidates: lateralRaiseCandidates },
   {
     token: "Shoulder Press",
-    movementId: "overhead-landmine-press",
-    candidates: ["overhead-press", "dumbbell-shoulder-press", "cable-shoulder-press", "shoulder-press-with-bands"],
+    movementId: "SVA1",
+    candidates: ["SVA1.EQBB", "SVA1.EQDB", "SVA1.EQCB", "SVA1.EQBD"],
   },
-  { token: "Split Squat", movementId: "lunge-split-squat", candidates: splitSquatCandidates },
-  { token: "Split Squats", movementId: "lunge-split-squat", candidates: splitSquatCandidates },
+  { token: "Split Squat", movementId: "SLA2", candidates: splitSquatCandidates },
+  { token: "Split Squats", movementId: "SLA2", candidates: splitSquatCandidates },
 ])("$token returns the curated $movementId choice instead of a silent match", ({ token, movementId, candidates }) => {
   const result = expectUnderspecified(token);
   expect(result.movementId).toBe(movementId);
@@ -124,15 +129,9 @@ test("every shipped underspecified rule offers a real choice", () => {
   }
 });
 
-// Known final-review item: these candidates carry `movementId: null` in the
-// shipped catalogue, so choosing them yields `groupKey: "exercise:<id>"` and no
-// family nesting or family history. The defect is upstream assignment
-// coverage, not the choice lists (the assigned equivalents have unusable
-// generated names). This pins the current loss so a fix — or a regression —
-// is visible in the suite. It is a CHARACTERIZATION test: when `assignments.json`
-// gains coverage this expectation shrinks, and editing it downward is SUCCESS,
-// not a regression. Never resolve a failure here by editing the candidate lists.
-test("family-less candidates are exactly the known assignment-coverage gaps", () => {
+// Under pure OEC every shipped candidate belongs to its base movement family,
+// so there are zero family-less assignment-coverage gaps.
+test("every shipped disambiguation candidate has a movement family", () => {
   const byId = new Map(exerciseCatalog.map((item) => [item.id, item]));
   const familyless: Record<string, string[]> = {};
   for (const rule of disambiguationRules) {
@@ -140,19 +139,13 @@ test("family-less candidates are exactly the known assignment-coverage gaps", ()
     const gaps = rule.candidateExerciseIds.filter((id) => byId.get(id)?.movementId == null);
     if (gaps.length > 0) familyless[rule.id] = gaps;
   }
-  expect(familyless).toEqual({
-    "lateral-raise-choice": ["lateral-raise-with-bands"],
-    "lateral-raises-choice": ["lateral-raise-with-bands"],
-    "shoulder-press-choice": ["dumbbell-shoulder-press", "cable-shoulder-press", "shoulder-press-with-bands"],
-    "split-squat-choice": ["bulgarian-split-squat", "dumbbell-split-squat"],
-    "split-squats-choice": ["bulgarian-split-squat", "dumbbell-split-squat"],
-  });
+  expect(familyless).toEqual({});
 });
 
 test("conventional names without a rule keep resolving exactly", () => {
-  expect(matchExercise("Bench Press")).toMatchObject({ kind: "matched", item: { id: "bench-press" } });
-  expect(matchExercise("Pull Up")).toMatchObject({ kind: "matched", item: { id: "pull-up" } });
-  expect(matchExercise("Front Squat")).toMatchObject({ kind: "matched", item: { id: "front-squat" } });
+  expect(matchExercise("Bench Press")).toMatchObject({ kind: "matched", item: { id: "SPA1" } });
+  expect(matchExercise("Pull Up")).toMatchObject({ kind: "matched", item: { id: "SUA1" } });
+  expect(matchExercise("Front Squat")).toMatchObject({ kind: "matched", item: { id: "SQA1.RKFR" } });
 });
 
 test("competition wording strips to the plain identity", () => {
@@ -161,7 +154,7 @@ test("competition wording strips to the plain identity", () => {
   expect(prepared.nonIdentityAnnotations).toEqual(["competition standard"]);
   expect(matchExercise("Competition Bench Press")).toMatchObject({
     kind: "matched",
-    item: { id: "bench-press" },
+    item: { id: "SPA1" },
   });
 });
 
@@ -184,13 +177,13 @@ test("pain-free depth wording strips and still reaches the underspecified rule",
 test.each([1, 2, 3, 5])(
   "%i-second pause wording canonicalizes to the coarse paused identity",
   (seconds) => {
-    const name = `${seconds}-second paused barbell back rack squat`;
+    const name = `${seconds}-second paused barbell back squat`;
     const prepared = prepareImportName(name, disambiguationsByNormalizedName);
-    expect(prepared.normalizedName).toBe("paused barbell back rack squat");
+    expect(prepared.normalizedName).toBe("paused barbell back squat");
     expect(prepared.nonIdentityAnnotations).toEqual([`${seconds}-second pause`]);
     expect(matchExercise(name)).toMatchObject({
       kind: "matched",
-      item: { id: "squat--barbell--back-rack--paused" },
+      item: { id: "SQA1.EQBB.RKBR.HLPS" },
     });
   },
 );
@@ -213,7 +206,7 @@ test.each([
   expect(prepared.nonIdentityAnnotations).toEqual([annotation]);
 
   const result = expectUnderspecified(name);
-  expect(result.movementId).toBe("squat");
+  expect(result.movementId).toBe("SQA1");
   expect(result.nonIdentityAnnotations).toEqual([annotation]);
   expect(result.candidates.map((candidate) => candidate.exerciseId)).toEqual(backSquatCandidates);
 });

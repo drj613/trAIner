@@ -4,8 +4,9 @@ import { finishWorkout } from "./helpers";
 
 test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
 
-// Write the legacy records directly. Importing them through today's matcher would
-// hide any regression that remaps a previously selected setup on read.
+// Write legacy records directly so we verify transparent OEC redirect
+// unification (barbell-curl + curl-barbell -> SFA1.EQBB) and isolation from
+// distinct OEC codes (cable-curl -> SFA1.EQCB).
 async function seedLegacyWorkout(page: Page) {
   const createdAt = "2026-05-01T15:00:00Z";
   const tags = { primary: [], secondary: [], incidental: [], modifiers: [] };
@@ -77,7 +78,7 @@ async function openSubstitutes(lift: Locator) {
   await lift.getByRole("button", { name: /Replace .* from catalogue/ }).tap();
 }
 
-test("OEC curl aliases keep separate previous sets through a mobile swap, reload and finish", async ({ page, context }) => {
+test("OEC legacy redirects unify curl history and isolate distinct OEC codes through a mobile swap, reload and finish", async ({ page, context }) => {
   await page.addInitScript(() => localStorage.setItem("trainer-theme", "iris"));
   await page.clock.setFixedTime(new Date("2026-06-15T15:00:00-04:00"));
   const previousLogs = await seedLegacyWorkout(page);
@@ -108,9 +109,12 @@ test("OEC curl aliases keep separate previous sets through a mobile swap, reload
   const saved = page.getByRole("status").filter({ hasText: /saved/i });
   const sheet = page.getByRole("dialog", { name: "Find a substitute" });
 
+  // Both legacy barbell-curl and curl-barbell redirect to SFA1.EQBB, so the
+  // newest session (Jun 8, 22 kg × 6) leads Previous session and cable-curl stays separate.
   await preferred.locator(".wk-ex-name").tap();
-  await expect(previous).toContainText("45 lb × 8");
-  await expect(previous).not.toContainText(/22 kg|75 lb/);
+  await expect(previous).toContainText("22 kg × 6");
+  await expect(history).toContainText("45");
+  await expect(previous).not.toContainText("75 lb");
   await history.getByRole("button", { name: "Close history" }).tap();
   await preferred.locator(".cell").first().fill("50x8");
   await preferred.locator(".cell").first().blur();
@@ -120,46 +124,43 @@ test("OEC curl aliases keep separate previous sets through a mobile swap, reload
   await expect(sheet.getByRole("button", { name: "Replace exercise" })).toHaveCount(0);
   await sheet.getByRole("button", { name: "Close substitutes" }).tap();
 
+  // Search Substitutes by OEC code to swap press-slot to Cable Curl (SFA1.EQCB).
   await openSubstitutes(alternate);
   const search = sheet.getByLabel("Search exercises");
-  const currentSetup = sheet.getByRole("button", { name: /^Barbell Curl\b/ });
-  await search.fill("BB Curl");
-  await expect(currentSetup).toContainText("45 lb × 8");
-  await expect(sheet.getByRole("button", { name: /^Curl – Barbell\b/ })).toHaveCount(0);
   await search.fill("SFA1.EQBB");
-  await expect(currentSetup).toContainText("45 lb × 8");
-  await sheet.getByRole("button", { name: "Other setups for Barbell Curl" }).tap();
-  const oldSetup = sheet.getByRole("button", { name: /^Curl – Barbell\b/ });
-  await expect(oldSetup).toContainText("22 kg × 6");
-  await oldSetup.tap();
+  await expect(sheet.getByRole("button", { name: /^Barbell Curl\s+biceps/ })).toContainText("22 kg × 6");
+  await search.fill("SFA1.EQCB");
+  const cableCurl = sheet.getByRole("button", { name: /^Cable Curl\s+biceps/ });
+  await expect(cableCurl).toContainText("75 lb × 12");
+  await cableCurl.tap();
   await expect(sheet.getByRole("checkbox", { name: /Keep the original load/ })).not.toBeChecked();
   await sheet.getByRole("button", { name: "Replace exercise" }).tap();
   await expect(page.getByText("Cleared", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Apply changes" }).tap();
-  await expect(alternate.locator(".wk-ex-name")).toHaveText("Curl – Barbell");
+  await expect(alternate.locator(".wk-ex-name")).toHaveText("Cable Curl");
   await expect(alternate.locator(".wk-ex-rx")).not.toContainText("RPE 8");
   await expect(preferred.locator(".cell").first()).toHaveValue("50x8");
 
   await alternate.locator(".wk-ex-name").tap();
-  await expect(previous).toContainText("22 kg × 6");
-  await expect(previous).not.toContainText(/45 lb|75 lb/);
-  await previous.getByRole("button", { name: "22 kg × 6" }).tap();
+  await expect(previous).toContainText("75 lb × 12");
+  await expect(previous).not.toContainText(/22 kg|45 lb/);
+  await previous.getByRole("button", { name: "75 lb × 12" }).tap();
   await expect(alternate.locator(".cell").first()).toHaveValue("");
   await page.getByRole("button", { name: /Save set 1/ }).tap();
   for (let i = 1; i < 5; i++) {
     await preferred.locator(".cell").nth(i).fill("50x8");
-    await alternate.locator(".cell").nth(i).fill("23kgx6");
+    await alternate.locator(".cell").nth(i).fill("35kgx12");
   }
   await alternate.locator(".cell").last().blur();
   await expect(saved).toBeVisible();
   await page.reload();
   await expect(preferred.locator(".wk-ex-name")).toHaveText("Barbell Curl");
   await expect(preferred.locator(".cell").first()).toHaveValue("50x8");
-  await expect(alternate.locator(".wk-ex-name")).toHaveText("Curl – Barbell");
-  await expect(alternate.locator(".cell").last()).toHaveValue("23kgx6");
+  await expect(alternate.locator(".wk-ex-name")).toHaveText("Cable Curl");
+  await expect(alternate.locator(".cell").last()).toHaveValue("35kgx12");
   await alternate.locator(".wk-ex-name").tap();
-  await expect(previous).toContainText("22 kg × 6");
-  await expect(previous).not.toContainText(/23 kg|45 lb|50 lb|75 lb/);
+  await expect(previous).toContainText("75 lb × 12");
+  await expect(previous).not.toContainText(/22 kg|35 kg|45 lb|50 lb/);
   await history.getByRole("button", { name: "Close history" }).tap();
   await finishWorkout(page, { review: false });
   await expect(page.getByText(/10 of 10 sets logged/)).toBeVisible();
@@ -178,16 +179,14 @@ test("OEC curl aliases keep separate previous sets through a mobile swap, reload
   expect(rows).toEqual(expect.arrayContaining(previousLogs));
   const finished = rows.find(row => row.programId === "curls");
   expect(finished?.completedAt).toBeTruthy();
-  // A scoped swap can allocate a fresh slot and retain the empty press entry.
-  // Compare performed sets against the locked prescription, never against OEC.
   const snapshot = finished?.prescriptionSnapshot?.sections[0].groups;
-  expect(snapshot?.[1].exercises[0]).toMatchObject({ canonicalExerciseId: "curl-barbell" });
+  expect(snapshot?.[1].exercises[0]).toMatchObject({ canonicalExerciseId: "SFA1.EQCB" });
   const performed = finished?.entries.filter(entry => entry.sets.length);
   expect(performed).toMatchObject([
     { exerciseId: "curl-slot", canonicalExerciseId: "barbell-curl", exerciseName: "Barbell Curl" },
-    { exerciseId: snapshot?.[1].exercises[0].id, canonicalExerciseId: "curl-barbell", exerciseName: "Curl – Barbell" },
+    { exerciseId: snapshot?.[1].exercises[0].id, canonicalExerciseId: "SFA1.EQCB", exerciseName: "Cable Curl" },
   ]);
   expect(performed?.[0].sets[0]).toMatchObject({ weight: 50, reps: 8 });
   expect(performed?.[0].sets[0].unit ?? "lb").toBe("lb");
-  expect(performed?.[1].sets[0]).toMatchObject({ weight: 22, unit: "kg", reps: 6 });
+  expect(performed?.[1].sets[0]).toMatchObject({ weight: 75, reps: 12 });
 });

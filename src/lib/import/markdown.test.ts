@@ -29,7 +29,7 @@ describe("the Markdown routine in Prompt Studio", () => {
     expect(strength.groups[0].exercises[0]).toMatchObject({ sets: 4, reps: "6", load: "RPE 8" });
     expect(strength.groups[0].exercises[0].unit).toBeUndefined();
     expect(program.days[3].sections[1].groups[0].exercises[0]).toMatchObject({
-      canonicalExerciseId: "barbell-bench-press", sets: 2, reps: "6", load: "RPE 6", rest: "3 min",
+      canonicalExerciseId: "SPA1.EQBB", sets: 2, reps: "6", load: "RPE 6", rest: "3 min",
     });
     expect(countWeeklyVolume(program.days, 1).get("chest")).toBe(4);
     expect(countWeeklyVolume(program.days, 4).get("triceps")).toBe(1);
@@ -68,18 +68,18 @@ describe("the Markdown routine in Prompt Studio", () => {
   });
 
   it("uses catalogue muscles alongside modifiers for repeated and substituted lifts", () => {
-    const { days } = parseRoutine(header + "- BB Curl | 3x8 | modifiers: slow\n- Week 4 | swap: Barbell Bench Press | modifiers: pause").program;
+    const { days } = parseRoutine(header + "- Barbell Curl | 3x8 | modifiers: slow\n- Week 4 | swap: Barbell Bench Press | modifiers: pause").program;
     expect(days[0].sections[0].groups[0].exercises[0].tags).toMatchObject({ primary: ["biceps"], modifiers: ["slow"] });
     expect(days[3].sections[0].groups[0].exercises[0].tags).toMatchObject({ primary: ["chest"], modifiers: ["pause"] });
   });
 
   it("applies the selected catalogue setup before merging sparse weekly muscle changes", () => {
-    const source = header + "- SFA1.EQBB | 3x8 | modifiers: slow\n- Week 2 | secondary: forearms\n- Week 3 | primary: -";
+    const source = header + "- Back Squat | 3x8 | modifiers: slow\n- Week 2 | secondary: calves\n- Week 3 | primary: -";
     const { program, warnings } = parseRoutine(source);
-    const { days } = applyResolutions(program, [{ path: warnings[0].path, canonicalId: "barbell-curl" }]);
+    const { days } = applyResolutions(program, [{ path: warnings[0].path, canonicalId: "SQA1.EQBB.RKHB" }]);
     const tags = days.map(day => day.sections[0].groups[0].exercises[0].tags);
-    expect(tags[0]).toMatchObject({ primary: ["biceps"], modifiers: ["slow"] });
-    expect(tags[1]).toMatchObject({ primary: ["biceps"], secondary: ["forearms"], modifiers: ["slow"] });
+    expect(tags[0]).toMatchObject({ primary: ["quads", "glutes"], modifiers: ["slow"] });
+    expect(tags[1]).toMatchObject({ primary: ["quads", "glutes"], secondary: ["calves"], modifiers: ["slow"] });
     expect(tags[2]).toMatchObject({ primary: [], modifiers: ["slow"] });
   });
 
@@ -127,31 +127,31 @@ describe("the Markdown routine in Prompt Studio", () => {
       "\n## Week 4 — Deload\n### Day 1\n- Barbell Bench Press | RPE 6\n### Day 2\n- Barbell Bench Press | sets: 1";
     const { program } = parseRoutine(source);
     expect(program.days.slice(-2).map(d => d.sections[0].groups[0].exercises[0])).toMatchObject([
-      { sets: 3, load: "RPE 6", canonicalExerciseId: "barbell-bench-press" },
-      { sets: 1, load: "RPE 8", canonicalExerciseId: "barbell-bench-press" },
+      { sets: 3, load: "RPE 6", canonicalExerciseId: "SPA1.EQBB" },
+      { sets: 1, load: "RPE 8", canonicalExerciseId: "SPA1.EQBB" },
     ]);
     expect(() => parseRoutine(source.replace("### Day 1\n", ""))).toThrow(/Line 7 .*single exercise/);
   });
 
   it("keeps a changed setup separate from the original effort cue and target muscles", () => {
-    const source = template + "\n  - Weeks 2, 3 | swap: BB Curl | 2x10\n  - Week 4 | 2x6 | 2 RIR";
+    const source = template + "\n  - Weeks 2, 3 | swap: Barbell Curl | 2x10\n  - Week 4 | 2x6 | 2 RIR";
     const { program } = parseRoutine(source);
     for (const day of program.days.slice(1, 3)) {
       const lift = day.sections[0].groups[0].exercises[0];
-      expect(lift.canonicalExerciseId).toBe("barbell-curl");
+      expect(lift.canonicalExerciseId).toBe("SFA1.EQBB");
       expect(lift.tags.primary).toEqual(["biceps"]);
       expect(lift.load).toBeUndefined();
       expect(lift.unit).toBeUndefined();
     }
     expect(program.days[3].sections[0].groups[0].exercises[0]).toMatchObject({
-      load: "2 RIR", canonicalExerciseId: "barbell-bench-press", tags: { primary: ["chest"] },
+      load: "2 RIR", canonicalExerciseId: "SPA1.EQBB", tags: { primary: ["chest"] },
     });
   });
 
   it("treats a repeated name on a deload as the original exercise", () => {
     const { program } = parseRoutine(template + "\n- Week 4 | swap: Barbell Bench Press | 2x6");
     expect(program.days[3].sections[0].groups[0].exercises[0]).toMatchObject({
-      canonicalExerciseId: "barbell-bench-press", sets: 2, reps: "6", load: "RPE 8",
+      canonicalExerciseId: "SPA1.EQBB", sets: 2, reps: "6", load: "RPE 8",
     });
   });
 
@@ -179,17 +179,17 @@ describe("the Markdown routine in Prompt Studio", () => {
     expect(program.progression).toEqual([{ applies: "All lifts", rule: "Add a rep" }]);
   });
 
-  it("asks for concrete versions of shared OEC codes and honors explicit and chosen setups", () => {
-    const { program, warnings } = parseRoutine(header + "- SFA1.EQBB | 3x10\n- SFA1.EQBB | 2x6 | setup: barbell-curl | primary: forearms");
+  it("asks for concrete versions of underspecified lifts and honors explicit and chosen setups", () => {
+    const { program, warnings } = parseRoutine(header + "- Back Squat | 3x10\n- SFA1.EQBB | 2x6 | setup: barbell-curl | primary: forearms");
     expect(warnings).toHaveLength(1);
     expect(program.days[0].sections[0].groups[0].exercises[0].canonicalExerciseId).toBeUndefined();
-    const resolved = applyResolutions(program, [{ path: warnings[0].path, canonicalId: "barbell-curl" }]);
+    const resolved = applyResolutions(program, [{ path: warnings[0].path, canonicalId: "SQA1.EQBB.RKHB" }]);
     for (const day of resolved.days) {
       const [first, second] = day.sections[0].groups;
-      expect(first.exercises[0]).toMatchObject({ canonicalExerciseId: "barbell-curl", tags: { primary: ["biceps"] } });
-      expect(second.exercises[0]).toMatchObject({ canonicalExerciseId: "barbell-curl", tags: { primary: ["forearms"] } });
+      expect(first.exercises[0]).toMatchObject({ canonicalExerciseId: "SQA1.EQBB.RKHB", tags: { primary: ["quads", "glutes"] } });
+      expect(second.exercises[0]).toMatchObject({ canonicalExerciseId: "SFA1.EQBB", tags: { primary: ["forearms"] } });
     }
-    const bad = parseRoutine(header + "- BB Curl | 3x8 | setup: barbell-bench-press");
+    const bad = parseRoutine(header + "- Barbell Curl | 3x8 | setup: SPA1.EQBB");
     expect(bad.warnings[0].code).toBe("oec-unresolved");
     expect(bad.program.days[0].sections[0].groups[0].exercises[0].canonicalExerciseId).toBeUndefined();
   });
@@ -210,7 +210,7 @@ describe("the Markdown routine in Prompt Studio", () => {
     const exercises = parseRoutine(source).program.days[0].sections[0].groups.map(g => g.exercises[0]);
     expect(exercises).toMatchObject([
       { name: "Stationary Bike", sets: 1, reps: "3 min", notes: "Easy pace" },
-      { name: "Rowing Erg", sets: 1, reps: "2 min", rest: "60s" },
+      { name: "Rowing Ergometer", sets: 1, reps: "2 min", rest: "60s" },
       { sets: 1, reps: "90s", rest: "30s" },
     ]);
     expect(exercises[0].rest).toBeUndefined();

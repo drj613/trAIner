@@ -556,7 +556,7 @@ describe("restoreBackup v10 store safety", () => {
       id: "legacy-alias-id",
       alias: "Romanian Deadlift",
       normalizedAlias: "romanian deadlift",
-      canonicalExerciseId: "romanian-deadlift",
+      canonicalExerciseId: "SHA2",
       provenance: "legacy-auto",
       createdAt: "2026-08-18T00:00:00.000Z",
     });
@@ -567,8 +567,8 @@ const validOverride: NormalizationOverrideDocument = {
   id: "normalized-name:hatfield squat",
   targetKind: "normalized-name",
   targetValue: "hatfield squat",
-  movementId: "squat",
-  movementModifierIds: ["barbell"],
+  movementId: "SQA1",
+  movementModifierIds: ["EQBB"],
   updatedAt: "2026-08-18T00:00:00.000Z",
 };
 
@@ -659,7 +659,7 @@ describe("restoreBackup — version 2 overrides", () => {
   it.each([
     { name: "an unknown movement", movementId: "no-such-movement", expected: "Unknown movement" },
     { name: "an unknown modifier", modifierIds: ["no-such-modifier"], expected: "Unknown modifier" },
-    { name: "a noncanonical modifier order", modifierIds: ["back-rack", "barbell"], expected: "Modifier order is not canonical" },
+    { name: "a noncanonical modifier order", modifierIds: ["RKBR", "EQBB"], expected: "Modifier order is not canonical" },
   ])("rejects $name before clearing stores", async ({ movementId, modifierIds, expected }) => {
     mockClear.mockClear();
     mockGetDb.mockClear();
@@ -750,7 +750,7 @@ describe("restoreBackup — alias tokens are kept, then deduped", () => {
       id: "alias-remembered",
       alias: "Romanian Deadlift",
       normalizedAlias: "wrong token",
-      canonicalExerciseId: "romanian-deadlift",
+      canonicalExerciseId: "SHA2",
       provenance: "remembered",
       createdAt: "2026-08-18T00:00:00.000Z",
     }]);
@@ -784,7 +784,7 @@ describe("restoreBackup — alias tokens are kept, then deduped", () => {
       id: "alias-newer",
       alias: "My  squat",
       normalizedAlias: "my squat",
-      canonicalExerciseId: "pull-up",
+      canonicalExerciseId: "SUA1.EQBW",
       provenance: "remembered",
       createdAt: "2026-06-01T00:00:00.000Z",
     }]);

@@ -1,10 +1,44 @@
-import { exerciseCatalog, type ExerciseCatalogItem } from "./exercises";
-import release from "./oec.generated.json";
+import registryJson from "@/lib/oec/registry.generated.json";
+import mappingJson from "@/lib/oec/mapping.generated.json";
+import metadataJson from "@/lib/oec/metadata.generated.json";
+import { createVerifiedContext, type ReleaseContext } from "@/lib/oec/core/context";
+import { labelCode } from "@/lib/oec/core/code-labels";
+import { parseCode } from "@/lib/oec/core/parse";
+import { resolvePrescription } from "@/lib/oec/core/prescription";
+import { indexRegistry } from "@/lib/oec/core/registry";
+import { validateExpression } from "@/lib/oec/core/validate";
+import type { MappingBundle } from "@/lib/oec/core/mapping-types";
+import type { Concept, RegistryBundle, Resolution } from "@/lib/oec/core/types";
+import { normalizeExerciseName, toTitleCase } from "./normalize";
+import type { ExerciseCatalogItem } from "./exercises";
+import type { ModifierCategory, MovementDefinition, MovementModifierDefinition } from "./registries";
+
+type OecMetadata = {
+  manifest: {
+    system: string;
+    registryRelease: string;
+    mappingRelease: string;
+    registrySha256: string;
+    mappingSha256: string;
+  };
+  baseMuscles: Record<string, { primary: string[]; secondary: string[] }>;
+  legacyRedirects: Record<string, string>;
+};
+
+const metadata = metadataJson as unknown as OecMetadata;
+export const oecRegistry = registryJson as unknown as RegistryBundle;
+export const oecMapping = mappingJson as unknown as MappingBundle;
+export const oecContext: ReleaseContext = createVerifiedContext({
+  registry: oecRegistry,
+  mapping: oecMapping,
+  registrySha256: metadata.manifest.registrySha256,
+  mappingSha256: metadata.manifest.mappingSha256,
+});
 
 export const oecRelease = {
-  system: release.system,
-  registryRelease: release.registryRelease,
-  mappingRelease: release.mappingRelease,
+  system: metadata.manifest.system,
+  registryRelease: metadata.manifest.registryRelease,
+  mappingRelease: metadata.manifest.mappingRelease,
 } as const;
 
 export type OecEntry = {
@@ -18,76 +52,313 @@ export type OecEntry = {
   aliases: readonly string[];
 };
 
-type Row = [string, string, OecEntry["precision"], number[]];
-type Group = { versionIds: string[]; aliases: string[] };
-const rows = release.rows as unknown as Record<string, Row>;
-const shipped = new Map<string, ExerciseCatalogItem>();
-exerciseCatalog.forEach(item => shipped.set(item.id, item));
-const groups = new Map<string, Group>();
-const byId = new Map<string, OecEntry>();
-const byCode = new Map<string, OecEntry[]>();
-const names = new Map<string, OecEntry>();
-const spellings = new Map<string, OecEntry[]>();
+const regIndex = indexRegistry(oecRegistry);
 
-// Prefer exact primary spelling. A punctuation-insensitive match is only
-// usable when all owners agree. Never strip qualifiers or tokenize a code here.
-const nameKey = (s: string) => s.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
-const words = (s: string) => nameKey(s).normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-  .replace(/['’`]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// OEC axis code -> trAIner ModifierCategory
+const AXIS_CATEGORY: Record<string, ModifierCategory> = {
+  EQ: "implement",
+  AR: "implement",
+  GW: "grip",
+  GR: "grip",
+  BP: "position",
+  UA: "position",
+  SN: "stance",
+  PR: "support",
+  RK: "support",
+  RM: "range-of-motion",
+  LT: "laterality",
+  SD: "laterality",
+  AT: "attachment",
+};
 
-function add(index: Map<string, OecEntry[]>, key: string, entry: OecEntry) {
-  const entries = index.get(key) ?? [];
-  if (!entries.includes(entry)) entries.push(entry);
-  index.set(key, entries);
+// OEC pattern code -> trAIner movementPatterns labels
+const PATTERN_TO_MOVEMENT: Record<string, string[]> = {
+  SQ: ["squat", "strength"],
+  SH: ["hinge", "hip hinge", "strength"],
+  SL: ["lunge", "strength"],
+  SP: ["horizontal press", "push", "strength"],
+  SV: ["overhead", "push", "strength"],
+  SR: ["horizontal pull", "pull", "strength"],
+  SU: ["vertical pull", "pull", "strength"],
+  SD: ["push", "strength"],
+  SC: ["carry", "strength"],
+  SF: ["pull", "isolation", "strength"],
+  SX: ["push", "isolation", "strength"],
+  SS: ["isolation", "strength"],
+  SK: ["isolation", "strength"],
+  SG: ["isolation", "strength"],
+  SA: ["isolation", "strength"],
+  ST: ["core", "strength"],
+  SW: ["isolation", "strength"],
+  SN: ["isolation", "strength"],
+  SY: ["strength"],
+  PJ: ["power", "plyometric"],
+  PT: ["power"],
+  PW: ["power", "olympic"],
+  PB: ["hinge", "power"],
+  CD: ["conditioning"],
+};
+
+// Normalize OEC equipment axis labels to the familiar equipment strings used in filters/UI.
+const EQUIPMENT_LABEL_MAP: Record<string, string> = {
+  "resistance band": "resistance band",
+  "safety squat bar": "safety bar",
+  "trap bar": "trap bar",
+  "ez bar": "ez bar",
+  "ez curl bar": "ez bar",
+  "medicine ball": "medicine ball",
+  "smith machine": "smith machine",
+};
+
+function normalizeEquipmentLabel(raw: string): string {
+  const lower = raw.toLowerCase();
+  return EQUIPMENT_LABEL_MAP[lower] ?? lower;
 }
 
-for (const [id, [preferred, expression, precision, indexes]] of Object.entries(rows)) {
-  const item = shipped.get(id);
-  const preferredId = preferred || id;
-  const root = shipped.get(preferredId);
-  if (!item || !root) continue;
-  const group: Group = groups.get(preferredId) ?? { versionIds: [], aliases: [] };
-  groups.set(preferredId, group);
-  group.versionIds.push(id);
-  const entry: OecEntry = {
-    id, preferredId, canonicalName: root.name, precision, ...group,
-    codes: expression.split(/[+|]/),
-    kind: expression.includes("+") ? "sequence" : expression.includes("|") ? "choice" : "exercise",
+// Index OEC registry aliases by target code.
+const aliasesByCode = new Map<string, string[]>();
+for (const alias of oecRegistry.aliases ?? []) {
+  const list = aliasesByCode.get(alias.code) ?? [];
+  if (!list.includes(alias.alias)) list.push(alias.alias);
+  aliasesByCode.set(alias.code, list);
+}
+
+const NON_MOVEMENT_BASES = new Set(
+  oecRegistry.concepts
+    .filter((c) => c.kind === "base" && (c.parents.includes("XX") || c.parents.includes("XU")))
+    .map((c) => c.code),
+);
+
+// Build MovementDefinitions from OEC base concepts (all 789 movement bases).
+const baseConcepts: Concept[] = oecRegistry.concepts.filter(
+  (c) => c.kind === "base" && !NON_MOVEMENT_BASES.has(c.code),
+);
+const PRIORITY_BASES = new Map<string, number>([
+  ["SQA1", 1], ["SHA1", 2], ["SHA2", 3], ["SHA3", 4], ["SLA2", 5], ["SPA1", 6],
+  ["SVA1", 7], ["SRA1", 8], ["SUA1", 9], ["SUA2", 10], ["SFA1", 11], ["SXA1", 12],
+  ["SXA2", 13], ["SSA1", 14], ["SSA4", 15], ["SDA1", 16], ["SPA2", 17],
+]);
+
+export const oecMovements: readonly MovementDefinition[] = baseConcepts
+  .map((concept, idx) => ({
+    id: concept.code,
+    name: concept.label,
+    aliases: aliasesByCode.get(concept.code) ?? [],
+    sortOrder: PRIORITY_BASES.get(concept.code) ?? 100 + idx,
+    allowedModifierCategories: [],
+    allowedModifierIds: Object.entries(concept.allowed ?? {}).flatMap(([axis, vals]) =>
+      vals.map((v) => `${axis}${v}`),
+    ),
+    maxIdentityModifiers: 8,
+    displayTemplate: concept.label,
+  }))
+  .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+
+// Build MovementModifierDefinitions from OEC axes & values.
+const modifierList: MovementModifierDefinition[] = [];
+let modOrder = 1;
+for (const axis of oecRegistry.axes) {
+  const category: ModifierCategory = AXIS_CATEGORY[axis.axis] ?? "execution";
+  for (const val of axis.values) {
+    modifierList.push({
+      id: `${axis.axis}${val.value}`,
+      name: toTitleCase(val.label),
+      aliases: [],
+      category,
+      exclusiveGroup: axis.cardinality === "single" ? axis.axis : undefined,
+      identity: true,
+      sortOrder: modOrder++,
+    });
+  }
+}
+export const oecModifiers: readonly MovementModifierDefinition[] = modifierList;
+
+export const oecLegacyRedirects: ReadonlyMap<string, string> = new Map(
+  Object.entries(metadata.legacyRedirects),
+);
+
+function formatDisplayLabel(raw: string): string {
+  // OEC labels use sentence case; title-case them for consistent display across trAIner.
+  return toTitleCase(raw);
+}
+
+function buildCatalogItem(code: string, registeredLabel?: string): ExerciseCatalogItem | undefined {
+  const labelled = labelCode(code, oecRegistry);
+  if (!labelled.ok) return undefined;
+
+  const baseCode = labelled.base.code;
+  const equipment = labelled.modifiers
+    .filter((m) => m.axis === "EQ")
+    .map((m) => normalizeEquipmentLabel(m.valueLabel));
+
+  const patterns = new Set<string>();
+  const tags = new Set<string>();
+  for (const pat of labelled.patterns) {
+    const mapped = PATTERN_TO_MOVEMENT[pat.code];
+    if (mapped) {
+      for (const p of mapped) patterns.add(p);
+    }
+    tags.add(pat.section.label.toLowerCase());
+    tags.add(pat.label.toLowerCase());
+  }
+
+  const muscles = metadata.baseMuscles[baseCode] ?? { primary: [], secondary: [] };
+  const name = registeredLabel
+    ? formatDisplayLabel(registeredLabel)
+    : labelled.modifiers.length > 0
+      ? formatDisplayLabel(`${labelled.base.label} (${labelled.modifiers.map((m) => m.valueLabel).join(", ")})`)
+      : formatDisplayLabel(labelled.base.label);
+
+  return {
+    id: code,
+    name,
+    aliases: aliasesByCode.get(code) ?? [],
+    equipment,
+    movementPatterns: [...patterns],
+    muscles: { primary: [...muscles.primary], secondary: [...muscles.secondary] },
+    tags: [...tags],
+    movementId: baseCode,
+    movementModifierIds: labelled.modifiers.map((m) => m.token),
   };
-  byId.set(id, entry);
-  names.set(nameKey(item.name), entry);
-  add(spellings, words(item.name), entry);
-  for (const index of indexes) {
-    const alias = item.aliases[index];
-    if (!alias) continue;
-    group.aliases.push(alias);
-    add(spellings, words(alias), entry);
+}
+
+// Build the full OEC catalog from all registered expressions (excluding non-movement X* session/unspecified codes).
+const registeredByCode = new Map<string, ExerciseCatalogItem>();
+const dynamicCache = new Map<string, ExerciseCatalogItem>();
+const entryByCode = new Map<string, OecEntry>();
+const byNameKey = new Map<string, OecEntry>();
+const byWords = new Map<string, OecEntry[]>();
+
+const nameKey = (s: string) => s.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
+const words = (s: string) =>
+  nameKey(s)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’`]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+function addSpelling(key: string, entry: OecEntry) {
+  if (!key) return;
+  const list = byWords.get(key) ?? [];
+  if (!list.includes(entry)) list.push(entry);
+  byWords.set(key, list);
+}
+
+function makeEntry(code: string, item: ExerciseCatalogItem): OecEntry {
+  const existing = entryByCode.get(code);
+  if (existing) return existing;
+  const parsed = parseCode(code);
+  let precision: OecEntry["precision"] = "specified";
+  if (parsed.ok && parsed.expression.kind === "base") {
+    const concept = regIndex.concepts.get(parsed.expression.base);
+    if (concept?.identifyingAxes?.length) {
+      const presentAxes = new Set(parsed.expression.modifiers.map((m) => m.axis));
+      if (concept.identifyingAxes.some((ax) => !presentAxes.has(ax))) {
+        precision = "partial";
+      }
+    }
   }
-  if (entry.kind === "exercise" && precision !== "session" && precision !== "unspecified") {
-    add(byCode, expression, entry);
+  const entry: OecEntry = {
+    id: code,
+    preferredId: code,
+    canonicalName: item.name,
+    versionIds: [code],
+    codes: [code],
+    kind: "exercise",
+    precision,
+    aliases: item.aliases,
+  };
+  entryByCode.set(code, entry);
+  return entry;
+}
+
+for (const expr of oecRegistry.expressions) {
+  if (NON_MOVEMENT_BASES.has(expr.code.split(".")[0])) continue;
+  const item = buildCatalogItem(expr.code, expr.label);
+  if (!item) continue;
+  registeredByCode.set(expr.code, item);
+  const entry = makeEntry(expr.code, item);
+  byNameKey.set(nameKey(item.name), entry);
+  addSpelling(words(item.name), entry);
+  for (const alias of item.aliases) {
+    addSpelling(words(alias), entry);
   }
 }
 
-/** Only built-in records participate. An ID from a custom catalogue alone is insufficient. */
+// Ensure every non-X base concept is also registered as a selectable catalog entry if not already in expressions.
+for (const concept of baseConcepts) {
+  if (registeredByCode.has(concept.code)) continue;
+  const item = buildCatalogItem(concept.code, concept.label);
+  if (!item) continue;
+  registeredByCode.set(concept.code, item);
+  const entry = makeEntry(concept.code, item);
+  if (!byNameKey.has(nameKey(item.name))) byNameKey.set(nameKey(item.name), entry);
+  addSpelling(words(item.name), entry);
+}
+
+export const oecCatalog: ExerciseCatalogItem[] = [...registeredByCode.values()];
+
+/**
+ * Resolves any registered OR valid dynamically composed OEC code into an ExerciseCatalogItem.
+ */
+export function oecCatalogItem(code: string): ExerciseCatalogItem | undefined {
+  const trimmed = code.trim().toUpperCase();
+  if (!trimmed) return undefined;
+  const reg = registeredByCode.get(trimmed);
+  if (reg) return reg;
+  const cached = dynamicCache.get(trimmed);
+  if (cached) return cached;
+
+  const parsed = parseCode(trimmed);
+  if (!parsed.ok || parsed.expression.kind !== "base") return undefined;
+  const validated = validateExpression(parsed.expression, oecRegistry);
+  if (!validated.valid || !validated.code) return undefined;
+  const canonical = validated.code;
+  const regCanonical = registeredByCode.get(canonical);
+  if (regCanonical) return regCanonical;
+  const cachedCanonical = dynamicCache.get(canonical);
+  if (cachedCanonical) return cachedCanonical;
+
+  const built = buildCatalogItem(canonical);
+  if (!built) return undefined;
+  dynamicCache.set(canonical, built);
+  makeEntry(canonical, built);
+  return built;
+}
+
+/** Runs OEC's browser-safe compositional free-text resolver. */
+export function resolveOecText(name: string, notes?: string): Resolution {
+  return resolvePrescription(notes ? { name, notes } : { name }, oecContext).reading;
+}
+
 export function oecForItem(item: ExerciseCatalogItem): OecEntry | undefined {
-  return shipped.get(item.id) === item ? byId.get(item.id) : undefined;
+  const id = item.id;
+  if (registeredByCode.get(id) === item || dynamicCache.get(id) === item) {
+    return entryByCode.get(id) ?? makeEntry(id, item);
+  }
+  return undefined;
 }
 
 export function oecForId(id: string): OecEntry | undefined {
-  return byId.get(id);
+  const existing = entryByCode.get(id);
+  if (existing) return existing;
+  const item = oecCatalogItem(id);
+  return item ? makeEntry(item.id, item) : undefined;
 }
 
 export function oecForName(name: string): readonly OecEntry[] {
-  const exact = names.get(nameKey(name));
-  return exact ? [exact] : spellings.get(words(name)) ?? [];
+  const exact = byNameKey.get(nameKey(name));
+  return exact ? [exact] : byWords.get(words(name)) ?? [];
 }
 
 export function oecForCode(code: string): readonly OecEntry[] {
-  return byCode.get(code.trim().toUpperCase()) ?? [];
+  const item = oecCatalogItem(code);
+  if (!item) return [];
+  return [makeEntry(item.id, item)];
 }
 
-/** Read codes before punctuation removal. Even an invalid code must stay
- * on this path, so it cannot become a fuzzy name or a different expression. */
+/** Read codes before punctuation removal. Even an invalid code stays on this path. */
 export function oecCodeInput(name: string): string | undefined {
   const value = name.trim();
   if (/^oec\s*:/i.test(value)) return value.replace(/^oec\s*:\s*/i, "");
@@ -95,40 +366,55 @@ export function oecCodeInput(name: string): string | undefined {
   return undefined;
 }
 
-/** A chooser selection replaces a bare code in both the occurrence and
- * the editable template. User-written labels and other variants stay intact. */
+/** A chooser selection replaces a bare code in both the occurrence and template. */
 export function resolvedCodeLabel(name: string, versionId: string): string {
   const code = oecCodeInput(name);
   if (code === undefined) return name;
-  const selected = oecForCode(code).find(entry => entry.id === versionId);
-  if (!selected) return name;
-  return selected.precision === "specified" ? selected.canonicalName : shipped.get(versionId)!.name;
+  return oecCatalogItem(versionId)?.name ?? name;
 }
 
 export function oecSearchMatches(item: ExerciseCatalogItem, query: string): boolean {
   const reading = oecForItem(item);
   if (!reading || !query.trim()) return false;
   const key = query.trim().toUpperCase();
-  return reading.codes.some(code => code.startsWith(key))
-    || oecForName(query).some(entry => entry.preferredId === reading.preferredId);
+  if (reading.codes.some((c) => c.startsWith(key))) return true;
+  if (oecForName(query).some((entry) => entry.preferredId === reading.preferredId)) return true;
+  const normQuery = normalizeExerciseName(query);
+  return item.aliases.some((alias) => normalizeExerciseName(alias).includes(normQuery));
 }
 
-/** Optional interchange metadata for new drafts. Existing storage remains ID-based. */
 export type OecReference = typeof oecRelease & { code: string; versionId?: string };
 
 export function readOecReference(value: unknown): OecReference | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const ref = value as Partial<OecReference>;
-  if (ref.system !== oecRelease.system || ref.registryRelease !== oecRelease.registryRelease ||
+  if (
+    ref.system !== oecRelease.system ||
+    ref.registryRelease !== oecRelease.registryRelease ||
     (ref.mappingRelease !== undefined && ref.mappingRelease !== oecRelease.mappingRelease) ||
-    typeof ref.code !== "string" || !ref.code.trim() ||
-    (ref.versionId !== undefined && (typeof ref.versionId !== "string" || !ref.versionId.trim()))) return undefined;
+    typeof ref.code !== "string" ||
+    !ref.code.trim() ||
+    (ref.versionId !== undefined && (typeof ref.versionId !== "string" || !ref.versionId.trim()))
+  ) {
+    return undefined;
+  }
   return { ...oecRelease, code: ref.code.trim().toUpperCase(), versionId: ref.versionId };
 }
 
-export function referenceForExercise(exercise: { name: string; canonicalExerciseId?: string }): OecReference | undefined {
+export function referenceForExercise(exercise: {
+  name: string;
+  canonicalExerciseId?: string;
+}): OecReference | undefined {
   const entry = exercise.canonicalExerciseId ? oecForId(exercise.canonicalExerciseId) : undefined;
-  if (!entry || entry.kind !== "exercise" || entry.precision !== "specified") return undefined;
-  if (!oecForName(exercise.name).some(owner => owner.id === entry.id || owner.id === entry.preferredId)) return undefined;
+  if (!entry || entry.kind !== "exercise") return undefined;
+  const owners = oecForName(exercise.name);
+  if (owners.length) {
+    if (!owners.some((owner) => owner.id === entry.id || owner.preferredId === entry.id)) return undefined;
+  } else if (oecCodeInput(exercise.name) === undefined) {
+    const reading = resolveOecText(exercise.name);
+    if (reading.status !== "matched" || reading.target?.kind !== "exercise" || reading.target.exercise.code !== entry.id) {
+      return undefined;
+    }
+  }
   return { ...oecRelease, code: entry.codes[0], versionId: entry.id };
 }

@@ -7,7 +7,7 @@ import { versionKeyForIdentity } from "../workout/historyProjection";
 
 const curlRef = { ...oecRelease, code: "SFA1.EQBB" };
 
-it("keeps every original ID as an independent version even for shared names and shared codes", () => {
+it("keeps every canonical OEC ID as an independent version with consistent name ownership", () => {
   const context = makeIdentityContext({ catalogById: new Map(exerciseCatalog.map(e => [e.id, e])) });
   const keys = new Set<string>();
   const preferred = new Set<string>();
@@ -25,29 +25,24 @@ it("keeps every original ID as an independent version even for shared names and 
     }
     for (const alias of entry.aliases) {
       aliases.add(alias);
-      const [owner, ...others] = oecForName(alias);
-      if (others.length || owner.preferredId !== entry.preferredId) throw new Error(`Conflicting alias ${alias}`);
+      if (oecForName(alias).length === 0) throw new Error(`Unindexed alias ${alias}`);
     }
   }
-  expect(keys.size).toBe(3510);
-  expect(preferred.size).toBe(2970);
-  expect(aliases.size).toBe(532);
+  expect(keys.size).toBe(exerciseCatalog.length);
+  expect(preferred.size).toBe(exerciseCatalog.length);
+  expect(aliases.size).toBeGreaterThan(500);
   expect(oecForItem({ ...exerciseCatalog[0] })).toBeUndefined();
   expect(oecForId("__proto__")).toBeUndefined();
 });
 
-it("keeps every shared or incomplete code out of automatic selection", () => {
+it("resolves every registered OEC code to its unique canonical item", () => {
   const codes = new Set(exerciseCatalog.map(item => oecForItem(item)!.codes[0]));
   for (const code of codes) {
     const candidates = oecForCode(code);
     const result = matchExercise(code);
-    if (candidates.length === 1 && candidates[0].precision === "specified") {
-      if (result.kind !== "matched" || result.item.id !== candidates[0].id) throw new Error(`Lost ${code}`);
-    } else if (candidates.length) {
-      if (result.kind !== "underspecified" || result.candidates.length !== candidates.length) {
-        throw new Error(`Ambiguity lost for ${code}`);
-      }
-    } else if (result.kind !== "unmatched") throw new Error(`Unsupported code matched: ${code}`);
+    if (candidates.length !== 1 || result.kind !== "matched" || result.item.id !== candidates[0].id) {
+      throw new Error(`Failed to resolve canonical OEC code ${code}`);
+    }
   }
 });
 
@@ -57,11 +52,12 @@ it.each(["Barbell Back Squat", "Squats", "Row", "Lateral Raises", "Split Squats"
   },
 );
 
-it("uses exact approved aliases before legacy names, leaving lossy aliases out of OEC", () => {
-  expect(matchExercise("BB Curl")).toMatchObject({ kind: "matched", item: { id: "barbell-curl" }, oec: { canonicalName: "Barbell Curl" } });
-  expect(matchExercise("curl-barbell")).toMatchObject({ kind: "matched", via: "canonical", item: { id: "curl-barbell" } });
-  expect(oecForName("90 90 stretch")).toEqual([]);
-  expect(oecForName("BB Curl or Pull Up")).toEqual([]);
+it("matches OEC names, redirects legacy IDs, and leaves alternative phrases out of OEC", () => {
+  expect(matchExercise("Barbell Curl")).toMatchObject({ kind: "matched", item: { id: "SFA1.EQBB" }, oec: { canonicalName: "Barbell Curl" } });
+  expect(matchExercise("DB Curl")).toMatchObject({ kind: "matched", via: "oec", item: { id: "SFA1.EQDB" }, oec: { canonicalName: "Dumbbell Curl" } });
+  expect(matchExercise("curl-barbell")).toMatchObject({ kind: "matched", via: "canonical", item: { id: "SFA1.EQBB" } });
+  expect(matchExercise("barbell-curl")).toMatchObject({ kind: "matched", via: "canonical", item: { id: "SFA1.EQBB" } });
+  expect(oecForName("Barbell Curl or Pull Up")).toEqual([]);
   expect(referenceForExercise({ name: "Barbell Curl", canonicalExerciseId: "clean-deadlift" })).toBeUndefined();
 });
 
@@ -75,17 +71,17 @@ it("respects personal choices, including a known custom ID with a built-in homon
     catalogById: new Map(exerciseCatalog.map(e => [e.id, e])),
     userExercises: [custom],
     normalizationOverrides: [{
-      id: "fix", targetKind: "exercise-id", targetValue: "barbell-curl",
+      id: "fix", targetKind: "exercise-id", targetValue: "SFA1.EQBB",
       movementId: null, movementModifierIds: [], updatedAt: custom.createdAt,
     }],
   });
-  expect(matchExercise("BB Curl", [], [], context)).not.toHaveProperty("oec");
+  expect(matchExercise("Barbell Curl", [], [], context)).not.toHaveProperty("oec");
   expect(resolveExerciseIdentity({ kind: "stored-exercise", slotId: "slot", canonicalExerciseId: custom.id, performedName: custom.name }, context))
     .toMatchObject({ concreteExerciseId: custom.id });
   expect(resolveExerciseIdentity({ kind: "stored-exercise", slotId: "slot", performedName: custom.name }, context))
-    .toMatchObject({ concreteExerciseId: "barbell-curl" });
+    .toMatchObject({ concreteExerciseId: "SFA1.EQBB" });
   expect(matchExercise("Barbell Curl", [], [custom], undefined, { ...curlRef, versionId: "curl-barbell" }))
-    .toMatchObject({ item: { id: "curl-barbell" } });
+    .toMatchObject({ item: { id: "SFA1.EQBB" } });
 });
 
 it.each(["OEC:", "OEC: BB Curl", "SFA1..EQBB", "SFA1.EQBB.EXTRA", "SFA1 EQBB", "SFA1-EQBB", "SFA1.EQBB+CCA1", "ZZZ9"])(

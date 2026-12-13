@@ -38,8 +38,8 @@ jest.mock("@/lib/catalog/exercises", () => {
   return {
     ...actual,
     exerciseCatalog: [
-      ...actual.exerciseCatalog.map((item) => item.id === "romanian-deadlift"
-        ? { ...item, aliases: [...item.aliases, "RDL"] }
+      ...actual.exerciseCatalog.map((item) => item.id === "MSC9"
+        ? { ...item, aliases: [...item.aliases, "90/90 Hamstring"] }
         : item),
       {
         // Named with an alternative marker, which is why the compiler has a
@@ -51,8 +51,8 @@ jest.mock("@/lib/catalog/exercises", () => {
         movementPatterns: ["squat"],
         muscles: { primary: ["quads"], secondary: [] },
         tags: ["strength"],
-        movementId: "squat",
-        movementModifierIds: ["barbell"],
+        movementId: "SQA1",
+        movementModifierIds: ["EQBB"],
       },
       {
         id: "surviving-squat-id",
@@ -62,8 +62,8 @@ jest.mock("@/lib/catalog/exercises", () => {
         movementPatterns: ["squat"],
         muscles: { primary: ["quads"], secondary: ["glutes"] },
         tags: ["strength"],
-        movementId: "squat",
-        movementModifierIds: ["barbell"],
+        movementId: "SQA1",
+        movementModifierIds: ["EQBB"],
       },
     ],
   };
@@ -75,9 +75,9 @@ jest.mock("@/lib/catalog/registries", () => {
     id: "back-squat-choice",
     kind: "underspecified-name" as const,
     normalizedName: "back squat",
-    movementId: "squat",
-    candidateExerciseIds: ["barbell-high-bar-squat", "barbell-low-bar-squat"],
-    matchedModifierIds: ["barbell", "back-rack"],
+    movementId: "SQA1",
+    candidateExerciseIds: ["SQA1.EQBB.RKHB", "SQA1.EQBB.RKLB"],
+    matchedModifierIds: ["EQBB", "RKBR"],
   };
   const rejectAlternative = {
     id: "alternative-or",
@@ -97,7 +97,7 @@ jest.mock("@/lib/catalog/registries", () => {
     legacyExerciseIdRedirects: new Map([
       ...actual.legacyExerciseIdRedirects,
       ["removed-squat-id", "surviving-squat-id"],
-      ["legacy-90-90-id", "90-90-hamstring"],
+      ["legacy-90-90-id", "MSC9"],
     ]),
   };
 });
@@ -535,7 +535,7 @@ describe("DB v10 — exercise identity normalization", () => {
     const expectedProgram = structuredClone(rawProgram) as typeof rawProgram;
     const baseExercises = expectedProgram!.days[0].sections[0].groups[0].exercises;
     baseExercises[0].canonicalExerciseId = "surviving-squat-id";
-    baseExercises[1].canonicalExerciseId = "barbell-high-bar-squat";
+    baseExercises[1].canonicalExerciseId = "SQA1.RKHB";
     expectedProgram!.days[1].sections[0].groups[0].exercises[0]
       .canonicalExerciseId = "surviving-squat-id";
     (expectedProgram!.overrides[0].replacement as ProgramDay[])[0]
@@ -545,7 +545,7 @@ describe("DB v10 — exercise identity normalization", () => {
 
     const expectedLog = structuredClone(rawLog) as typeof rawLog;
     expectedLog!.entries[0].canonicalExerciseId = "surviving-squat-id";
-    expectedLog!.entries[1].canonicalExerciseId = "barbell-high-bar-squat";
+    expectedLog!.entries[1].canonicalExerciseId = "SQA1.RKHB";
     expect(await readRawRecord("logs", "l1")).toStrictEqual(expectedLog);
 
     const program = (await programRepo.get("p1"))!;
@@ -599,11 +599,11 @@ describe("DB v10 — exercise identity normalization", () => {
     await openCurrentDatabase();
 
     await expect(readCanonicalIdForName("High Bar Back Squat"))
-      .resolves.toBe("barbell-high-bar-squat");
+      .resolves.toBe("SQA1.RKHB");
     await expect(readCanonicalIdForName("Back Squat")).resolves.toBeUndefined();
     await expect(readCanonicalIdForName("Mystery lift")).resolves.toBeUndefined();
     await expect(readLogCanonicalIdForName("High Bar Back Squat"))
-      .resolves.toBe("barbell-high-bar-squat");
+      .resolves.toBe("SQA1.RKHB");
     await expect(readLogCanonicalIdForName("Back Squat")).resolves.toBeUndefined();
     await expect(readLogCanonicalIdForName("Mystery lift")).resolves.toBeUndefined();
   });
@@ -630,7 +630,7 @@ describe("DB v10 — exercise identity normalization", () => {
 
     await expect(aliasRepo.find("90/90 Hamstring")).resolves.toMatchObject({
       provenance: "legacy-auto",
-      canonicalExerciseId: "90-90-hamstring",
+      canonicalExerciseId: "MSC9",
     });
   });
 
@@ -668,6 +668,7 @@ describe("DB v10 — exercise identity normalization", () => {
     expect(await readRawStore("aliases")).toEqual([{
       ...collidingAliases[0],
       normalizedAlias: "90 90 hamstring",
+      canonicalExerciseId: "MSC9",
       provenance: "legacy-auto",
     }]);
   });
@@ -700,7 +701,7 @@ describe("DB v10 — exercise identity normalization", () => {
       id: rememberedId,
       alias: "90 90 hamstring",
       normalizedAlias: "90 90 hamstring",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       createdAt: "2026-08-18T12:34:56.000Z",
       provenance: "remembered",
     }]);
@@ -1159,7 +1160,7 @@ describe("DB v10 — malformed legacy documents", () => {
     // redirect to can never be found, displayed, or followed again, and leaving
     // it in the store lets it keep short-circuiting the new disambiguation flow.
     expect(await readRawStore("aliases")).toEqual([
-      { ...healthy, provenance: "legacy-auto" },
+      { ...healthy, canonicalExerciseId: "MSC9", provenance: "legacy-auto" },
     ]);
     expect(((await getDb()).objectStoreNames as unknown as DOMStringList).contains("metrics"))
       .toBe(false);
@@ -1203,11 +1204,12 @@ describe("DB v10 — malformed legacy documents", () => {
     expect(await readRawStore("aliases")).toEqual([{
       ...recoverable,
       normalizedAlias: "90 90 hamstring",
+      canonicalExerciseId: "MSC9",
       provenance: "legacy-auto",
     }]);
     await expect(aliasRepo.find("90/90 hamstring")).resolves.toMatchObject({
       id: "a-recoverable",
-      canonicalExerciseId: "90-90-hamstring",
+      canonicalExerciseId: "MSC9",
     });
   });
 
@@ -1237,13 +1239,13 @@ describe("DB v10 — malformed legacy documents", () => {
     await expect(openCurrentDatabase()).resolves.toBeUndefined();
     expect(await readRawRecord("userExercises", "user-broken"))
       .toEqual({ id: "user-broken", name: 42, createdAt: NOW });
-    expect(await readRawStore("aliases")).toEqual([{ ...healthyAlias, provenance: "legacy-auto" }]);
+    expect(await readRawStore("aliases")).toEqual([{ ...healthyAlias, canonicalExerciseId: "MSC9", provenance: "legacy-auto" }]);
     const stored = await readRawRecord("programs", "p-user-ex") as {
       days: [{ sections: [{ groups: [{ exercises: { canonicalExerciseId?: string }[] }] }] }];
     };
     const exercises = stored.days[0].sections[0].groups[0].exercises;
     expect(exercises[0].canonicalExerciseId).toBeUndefined();
-    expect(exercises[1].canonicalExerciseId).toBe("barbell-high-bar-squat");
+    expect(exercises[1].canonicalExerciseId).toBe("SQA1.RKHB");
   });
 
   it("still normalizes healthy records stored alongside a malformed one", async () => {
@@ -1592,11 +1594,11 @@ describe("restoreBackup — version-1 compatibility on a current database", () =
     expect(exercises[0].canonicalExerciseId).toBe("surviving-squat-id");
     // Also backfilled: a name-only slot with one exact concrete match, exactly
     // as the migration would have done had these records been in the store.
-    expect(exercises[1].canonicalExerciseId).toBe("barbell-high-bar-squat");
+    expect(exercises[1].canonicalExerciseId).toBe("SQA1.RKHB");
 
     const log = (await logRepo.get("l1"))!;
     expect(log.entries[0].canonicalExerciseId).toBe("surviving-squat-id");
-    expect(log.entries[1].canonicalExerciseId).toBe("barbell-high-bar-squat");
+    expect(log.entries[1].canonicalExerciseId).toBe("SQA1.RKHB");
   });
 
   it("produces the same stores as migrating the same records in place", async () => {
@@ -1641,7 +1643,7 @@ describe("restoreBackup — version-1 compatibility on a current database", () =
     // Anti-vacuity for the alias context: if the alias were purged, or never
     // reached the resolver, this slot would have no canonical id in either path
     // and the snapshots would match for the wrong reason.
-    await expect(readCanonicalIdForName("Mystery lift")).resolves.toBe("romanian-deadlift");
+    await expect(readCanonicalIdForName("Mystery lift")).resolves.toBe("SHA2");
     // Guards the comparison itself: if the pre-migration records already equalled
     // the migrated ones, the assertion below would hold for a restore that did
     // nothing at all.
@@ -1707,7 +1709,7 @@ describe("restoreBackup — version-2 documents", () => {
 
     await expect(aliasRepo.find("Back Squat")).resolves.toMatchObject({
       id: "alias-back-squat",
-      canonicalExerciseId: "barbell-back-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKBR",
       provenance,
     });
   });
@@ -1760,7 +1762,7 @@ describe("restoreBackup — version-2 documents", () => {
     // The lookup the app actually performs, on the name the user typed.
     await expect(aliasRepo.find("3 second paused Hatfield Squat")).resolves.toMatchObject({
       id: "alias-corrected",
-      canonicalExerciseId: "goblet-squat",
+      canonicalExerciseId: "SQA1.RKGB",
     });
   });
 
@@ -1839,19 +1841,19 @@ describe("restoreBackup — version-2 documents", () => {
       provenance: "legacy-auto",
       createdAt: "2026-08-18T00:00:00.000Z",
     }]) as never);
-    await expect(readCanonicalIdForName("Back Squat")).resolves.toBe("barbell-back-squat");
+    await expect(readCanonicalIdForName("Back Squat")).resolves.toBe("SQA1.EQBB.RKBR");
   });
 
   it("round-trips normalization overrides and alias provenance", async () => {
     const saved = await normalizationOverrideRepo.save({
       targetKind: "normalized-name",
       targetValue: "Hatfield Squat",
-      movementId: "squat",
-      movementModifierIds: ["barbell"],
+      movementId: "SQA1",
+      movementModifierIds: ["EQBB"],
     });
     await aliasRepo.save({
       alias: "My high bar",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       provenance: "remembered",
     });
     await programRepo.save(demoProgram);
@@ -1980,8 +1982,8 @@ describe("restoreBackup — version-2 documents", () => {
         id: "exercise-id:user-custom-1",
         targetKind: "exercise-id",
         targetValue: "user-custom-1",
-        movementId: "squat",
-        movementModifierIds: ["barbell"],
+        movementId: "SQA1",
+        movementModifierIds: ["EQBB"],
         updatedAt: "2026-08-18T00:00:00.000Z",
       }],
     } as never);
@@ -2063,8 +2065,8 @@ describe("restoreBackup — version-2 documents", () => {
     await expect(restoreBackup({
       ...exported,
       normalizationOverrides: [
-        { id: "x", targetKind: "normalized-name", targetValue: "hatfield squat", movementId: "squat", movementModifierIds: ["barbell"], updatedAt: "2026-08-18T00:00:00.000Z" },
-        { id: "y", targetKind: "normalized-name", targetValue: "Hatfield squat", movementId: "squat", movementModifierIds: [], updatedAt: "2026-08-18T00:00:00.000Z" },
+        { id: "x", targetKind: "normalized-name", targetValue: "hatfield squat", movementId: "SQA1", movementModifierIds: ["EQBB"], updatedAt: "2026-08-18T00:00:00.000Z" },
+        { id: "y", targetKind: "normalized-name", targetValue: "Hatfield squat", movementId: "SQA1", movementModifierIds: [], updatedAt: "2026-08-18T00:00:00.000Z" },
       ],
     })).rejects.toThrow("duplicate normalization override target");
 

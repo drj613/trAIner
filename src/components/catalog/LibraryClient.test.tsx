@@ -138,8 +138,8 @@ describe("LibraryClient — needs review and corrections", () => {
 
   it("leaves out a target the user has already returned to standalone", async () => {
     await normalizationOverrideRepo.save({
-      targetKind: "exercise-id",
-      targetValue: "ssb-hatfield-squat",
+      targetKind: "normalized-name",
+      targetValue: "Hatfield Squat",
       movementId: null,
       movementModifierIds: [],
     });
@@ -163,7 +163,7 @@ describe("LibraryClient — needs review and corrections", () => {
     const section = await openNeedsReview(user);
     await user.click(await within(section).findByRole("button", { name: /Hatfield Squat/ }));
 
-    await user.selectOptions(await screen.findByLabelText("Primary movement"), "squat");
+    await user.selectOptions(await screen.findByLabelText("Primary movement"), "SQA1");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     await waitFor(() =>
@@ -178,16 +178,16 @@ describe("LibraryClient — needs review and corrections", () => {
     renderLibrary();
     await screen.findByRole("region", { name: "Needs review" });
 
-    await user.type(screen.getByPlaceholderText(/search exercises/i), "hatfield");
+    await user.type(screen.getByPlaceholderText(/search exercises/i), "machine leg extension");
     const catalogue = screen.getByRole("region", { name: "Catalogue" });
     // The muscle group was already mounted collapsed before the query narrowed
     // it, so it is opened the way a user would open it.
     await user.click(within(catalogue).getByRole("button", { name: /^quads/ }));
-    await user.click(within(catalogue).getByRole("button", { name: /Hatfield Squat/ }));
+    await user.click(within(catalogue).getByRole("button", { name: /Machine Leg Extension/ }));
     await user.click(within(catalogue).getByRole("button", { name: "Change movement" }));
 
     expect(
-      within(catalogue).getByRole("region", { name: "Correct Hatfield Squat" }),
+      within(catalogue).getByRole("region", { name: "Correct Machine Leg Extension" }),
     ).toBeInTheDocument();
   });
 
@@ -254,12 +254,12 @@ describe("LibraryClient — needs review and corrections", () => {
     renderLibrary();
 
     const section = await openNeedsReview(user);
-    await user.click(await within(section).findByRole("button", { name: /Hatfield Squat/ }));
+    await user.click(await within(section).findByRole("button", { name: /My squat/ }));
 
-    await user.type(screen.getByPlaceholderText(/search exercises/i), "hatfield");
+    await user.type(screen.getByPlaceholderText(/search exercises/i), "my squat");
     const catalogue = screen.getByRole("region", { name: "Catalogue" });
-    await user.click(within(catalogue).getByRole("button", { name: /^quads/ }));
-    await user.click(within(catalogue).getByRole("button", { name: /Hatfield Squat/ }));
+    await user.click(within(catalogue).getByRole("button", { name: /^custom/ }));
+    await user.click(within(catalogue).getByRole("button", { name: /My Squat/i }));
     await user.click(within(catalogue).getByRole("button", { name: "Change movement" }));
 
     // Shared literal field ids would make both labels resolve to the same
@@ -331,7 +331,7 @@ describe("deriveNeedsReview", () => {
     const backfilled = {
       ...programExercise("Zzz Unmatched Lift"),
       id: "slot-backfilled",
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
     };
     const notBackfilled = { ...programExercise("Zzz Unmatched Lift"), id: "slot-bare" };
 
@@ -475,15 +475,15 @@ describe("LibraryClient — versions nested under their movement", () => {
 
   it("reveals and highlights the matching version beneath its family, siblings included", async () => {
     const user = userEvent.setup();
-    const catalogue = await catalogueAfterSearch(user, "high bar back squat", /^quads/);
+    const catalogue = await catalogueAfterSearch(user, "barbell high-bar back squat", /^quads/);
 
-    // One family row, not three loose squat rows.
+    // One family row, not loose squat rows.
     expect(within(catalogue).getByRole("button", { name: /^Squat movement, \d+ versions$/ })).toBeInTheDocument();
 
-    const matched = within(catalogue).getByRole("button", { name: /High Bar Back Squat/ });
+    const matched = within(catalogue).getByRole("button", { name: /^Barbell High-Bar Back Squat / });
     expect(matched).toHaveAttribute("data-matched", "true");
     // The siblings the user is choosing between stay on screen, unhighlighted.
-    const sibling = within(catalogue).getByRole("button", { name: /Low Bar Back Squat/ });
+    const sibling = within(catalogue).getByRole("button", { name: /^Barbell Low-Bar Back Squat / });
     expect(sibling).toHaveAttribute("data-matched", "false");
   });
 
@@ -495,16 +495,16 @@ describe("LibraryClient — versions nested under their movement", () => {
 
     await user.click(within(catalogue).getByRole("button", { name: /^quads/ }));
     // `getByLabelText` reads the same aria-label the role query did, but skips
-    // computing an accessible name for the 279 buttons the open Quads section
+    // computing an accessible name for all the buttons the open Quads section
     // mounts; that scan measured 10–19s per query in jsdom, over the 30s budget
     // once the collapsed and expanded assertions both paid it. The role is
     // still pinned below so the shortcut does not weaken what this test checks.
     const family = within(catalogue).getByLabelText(/^Squat movement, \d+ versions$/);
     expect(family.tagName).toBe("BUTTON");
-    expect(within(catalogue).queryByText("High Bar Back Squat")).toBeNull();
+    expect(within(catalogue).queryByText("Barbell High-Bar Back Squat")).toBeNull();
 
     await user.click(family);
-    expect(within(catalogue).getByText("High Bar Back Squat")).toBeInTheDocument();
+    expect(within(catalogue).getByText("Barbell High-Bar Back Squat")).toBeInTheDocument();
   });
 
   it("previews up to three real group names on a collapsed category and hides them once open", async () => {
@@ -530,7 +530,7 @@ describe("LibraryClient — versions nested under their movement", () => {
 
   it("offers no correction on the family row — only its concrete versions have an identity", async () => {
     const user = userEvent.setup();
-    const catalogue = await catalogueAfterSearch(user, "high bar back squat", /^quads/);
+    const catalogue = await catalogueAfterSearch(user, "barbell high-bar back squat", /^quads/);
 
     const family = within(catalogue).getByRole("button", { name: /^Squat movement, \d+ versions$/ });
     // The family row navigates. It exposes no detail panel of its own, so there
@@ -538,7 +538,7 @@ describe("LibraryClient — versions nested under their movement", () => {
     expect(family).toHaveAttribute("aria-expanded");
     expect(within(catalogue).queryByRole("button", { name: "Change movement" })).toBeNull();
 
-    await user.click(within(catalogue).getByRole("button", { name: /High Bar Back Squat/ }));
+    await user.click(within(catalogue).getByRole("button", { name: /^Barbell High-Bar Back Squat / }));
     expect(within(catalogue).getByRole("button", { name: "Change movement" })).toBeInTheDocument();
   });
 
@@ -554,32 +554,37 @@ describe("LibraryClient — versions nested under their movement", () => {
   });
 
   it("keeps an unassigned entry out of the family it is named after", async () => {
+    await normalizationOverrideRepo.save({
+      targetKind: "exercise-id",
+      targetValue: "SQA1.EQBB.RKHB",
+      movementId: null,
+      movementModifierIds: [],
+    });
     const user = userEvent.setup();
-    const catalogue = await catalogueAfterSearch(user, "hatfield squat", /^quads/);
+    const catalogue = await catalogueAfterSearch(user, "barbell high-bar back squat", /^quads/);
 
     expect(within(catalogue).queryByRole("button", { name: /Squat movement/ })).toBeNull();
-    const row = within(catalogue).getByRole("button", { name: /Hatfield Squat/ });
+    const row = within(catalogue).getByRole("button", { name: /^Barbell High-Bar Back Squat / });
     expect(row).toHaveAttribute("data-standalone", "true");
     await user.click(row);
-    expect(within(catalogue).getByText("SQA1.EQSY.PRBR")).toBeInTheDocument();
-    expect(within(catalogue).getByText(/Partial match/)).toBeInTheDocument();
+    expect(within(catalogue).getByText("SQA1.EQBB.RKHB")).toBeInTheDocument();
   });
 
-  it("shows the preferred name under its existing family with each original setup correctable", async () => {
+  it("shows OEC code, precision, and aliases under its movement family with each version correctable", async () => {
     const user = userEvent.setup();
-    const ui = within(await catalogueAfterSearch(user, "barbell back squat", /^quads/));
+    const ui = within(await catalogueAfterSearch(user, "high-bar back squat", /^quads/));
     expect(ui.getByRole("button", { name: /^Squat movement/ })).toBeInTheDocument();
-    const preferred = ui.getByRole("button", { name: /^Barbell Back Squat/ });
-    expect(preferred).toHaveAttribute("data-standalone", "false");
-    expect(ui.queryByRole("button", { name: /^Barbell Squat / })).toBeNull();
+    const partial = ui.getByRole("button", { name: /^High-Bar Back Squat / });
+    expect(partial).toHaveAttribute("data-standalone", "false");
 
-    await user.click(preferred);
-    expect(ui.getByText("SQA1.EQBB.RKBR")).toBeInTheDocument();
-    expect(ui.getByText("OEC aliases · BB Squat")).toBeInTheDocument();
-    expect(ui.getByText("back squat")).toBeInTheDocument();
-    expect(ui.getByText("barbell-back-squat")).toBeInTheDocument();
-    await user.click(ui.getByRole("button", { name: /^Barbell Squat / }));
-    expect(ui.getByText("barbell-squat")).toBeInTheDocument();
+    await user.click(partial);
+    expect(ui.getAllByText("SQA1.RKHB")).toHaveLength(2);
+    expect(ui.getByText(/Partial match/)).toBeInTheDocument();
+    expect(ui.getByText("OEC aliases · high bar squat")).toBeInTheDocument();
+
+    await user.click(ui.getByRole("button", { name: /^Barbell High-Bar Back Squat / }));
+    expect(ui.getAllByText("SQA1.EQBB.RKHB")).toHaveLength(2);
+    expect(ui.getByText("Specified")).toBeInTheDocument();
     expect(ui.getAllByRole("button", { name: "Change movement" })).toHaveLength(2);
   });
 });

@@ -6,7 +6,7 @@ import { applyProgramEdit, previewProgramEdit, type EditScope, type ProgramEdit,
 import { ImportWarnings } from "./ImportWarnings";
 import { EditScopeControl } from "@/components/workout/EditScopeControl";
 import { EditImpactPreview } from "@/components/workout/EditImpactPreview";
-import { exerciseCatalog } from "@/lib/catalog/exercises";
+import { exerciseCatalog, oecCatalogItem } from "@/lib/catalog/exercises";
 import { oecForId, oecSearchMatches } from "@/lib/catalog/oec";
 import { toTitleCase } from "@/lib/catalog/normalize";
 import { moveItem } from "@/lib/ui/reorder";
@@ -22,11 +22,11 @@ type Props = {
 function SetupLabel({ exercise }: { exercise: ProgramExercise }) {
   const entry = exercise.canonicalExerciseId ? oecForId(exercise.canonicalExerciseId) : undefined;
   if (!entry) return null;
-  const setup = exerciseCatalog.find(item => item.id === entry.id); // Exact concrete metadata lookup; grouping is intentionally not performed here.
+  const setup = oecCatalogItem(entry.id);
   const code = entry.codes.join(entry.kind === "choice" ? " | " : " + ");
   const setupName = setup && (/^[a-z]/.test(setup.name) ? toTitleCase(setup.name) : setup.name);
   return <div className="text-xs muted">
-    OEC {code}{setupName && setupName !== exercise.name ? ` · ${setupName}` : ""}
+    OEC {code}{setupName && setupName.toLowerCase() !== exercise.name.toLowerCase() ? ` · ${setupName}` : ""}
   </div>;
 }
 

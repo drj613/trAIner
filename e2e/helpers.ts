@@ -33,13 +33,16 @@ export async function chooseImportVersions(page: Page) {
  */
 export async function seedDemoIfNeeded(page: Page, routine = IMPORT_PROGRAM_JSON) {
   // Always import — tests use fresh browser contexts, so DB is empty
-  await page.goto("import");
+  await page.goto("import", { waitUntil: "networkidle" });
   // Wait for textarea to be ready
-  await page.locator("textarea").waitFor({ state: "visible", timeout: 10000 });
-  await page.locator("textarea").fill(routine);
-  await page.waitForTimeout(300);
+  const textarea = page.locator("textarea");
+  await textarea.waitFor({ state: "visible", timeout: 10000 });
+  await textarea.fill(routine);
   const validate = page.getByRole("button", { name: /validate/i });
   await validate.waitFor({ state: "visible", timeout: 10000 });
+  if (await validate.isDisabled()) {
+    await textarea.fill(routine);
+  }
   await validate.click();
   // Handle "Resolve exercises" step — exercises may need attention
   await chooseImportVersions(page);

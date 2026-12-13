@@ -25,15 +25,15 @@ describe("groupCatalogItems", () => {
     const { squatItems, resolve } = makeSquatCatalogFixture();
 
     expect(groupCatalogItems(squatItems, resolve)[0]).toMatchObject({
-      id: "movement:squat",
-      movementId: "squat",
+      id: "movement:SQA1",
+      movementId: "SQA1",
       name: "Squat",
       standalone: false,
       versions: [
-        { id: "barbell-squat", name: "Barbell Squat" },
-        { id: "barbell-high-bar-squat", name: "High Bar Back Squat" },
-        { id: "barbell-low-bar-squat", name: "Low Bar Back Squat" },
-        { id: "squat--kettlebell", name: "Kettlebell Squat" },
+        { id: "SQA1.EQBB.RKBR", name: "Barbell Squat" },
+        { id: "SQA1.EQBB.RKHB", name: "High Bar Back Squat" },
+        { id: "SQA1.EQBB.RKLB", name: "Low Bar Back Squat" },
+        { id: "SQA1.EQKB", name: "Kettlebell Squat" },
       ],
     });
   });
@@ -41,29 +41,29 @@ describe("groupCatalogItems", () => {
   it("orders versions by canonical modifier order, not by name", () => {
     const { squatItems, resolve } = makeSquatCatalogFixture();
 
-    const versionIds = versionIdsOf(groupCatalogItems(squatItems, resolve), "movement:squat");
+    const versionIds = versionIdsOf(groupCatalogItems(squatItems, resolve), "movement:SQA1");
 
-    // Canonical order puts the generic barbell version first and the
-    // kettlebell one last. Alphabetical order would put "Barbell Squat" third
-    // and "Kettlebell Squat" second, and the fixture's input order puts the
+    // Canonical order puts the barbell versions first (EQBB before EQKB) and the
+    // kettlebell one last. Alphabetical order would put "Kettlebell Squat"
+    // before "Low Bar Back Squat", and the fixture's input order puts the
     // kettlebell version first, so neither could produce this list.
     expect(versionIds).toEqual([
-      "barbell-squat",
-      "barbell-high-bar-squat",
-      "barbell-low-bar-squat",
-      "squat--kettlebell",
+      "SQA1.EQBB.RKBR",
+      "SQA1.EQBB.RKHB",
+      "SQA1.EQBB.RKLB",
+      "SQA1.EQKB",
     ]);
   });
 
   it("orders families by movement sort order and puts standalone entries after them, by name", () => {
     const { squatItems, resolve } = makeSquatCatalogFixture();
 
-    // Squat sorts before Bench Press by movement sort order (1 before 2) but
+    // Squat sorts before Bench Press by movement sort order (1 before 6) but
     // after it alphabetically, so a name sort on families would fail here.
     expect(idsOf(groupCatalogItems(squatItems, resolve))).toEqual([
-      "movement:squat",
-      "movement:bench-press",
-      "movement:pull-up-pulldown",
+      "movement:SQA1",
+      "movement:SPA1",
+      "movement:SUA1",
       "exercise:ab-wheel-rollout",
       "exercise:barbell-back-squat",
       "exercise:user-zercher",
@@ -74,7 +74,7 @@ describe("groupCatalogItems", () => {
     const { squatItems, resolve } = makeSquatCatalogFixture();
     const groups = groupCatalogItems(squatItems, resolve);
 
-    expect(versionIdsOf(groups, "movement:squat")).not.toContain("barbell-back-squat");
+    expect(versionIdsOf(groups, "movement:SQA1")).not.toContain("barbell-back-squat");
     expect(groups.find((group) => group.id === "exercise:barbell-back-squat")).toMatchObject({
       standalone: true,
       name: "Barbell Back Squat",
@@ -131,8 +131,8 @@ describe("groupCatalogItems", () => {
           id: "override-1",
           targetKind: "exercise-id",
           targetValue: "barbell-back-squat",
-          movementId: "squat",
-          movementModifierIds: ["barbell", "back-rack"],
+          movementId: "SQA1",
+          movementModifierIds: ["EQBB", "RKBR"],
           updatedAt: "2026-08-18T00:00:00.000Z",
         },
       ],
@@ -140,7 +140,7 @@ describe("groupCatalogItems", () => {
 
     const groups = groupCatalogItems(squatItems, resolve);
 
-    expect(versionIdsOf(groups, "movement:squat")).toContain("barbell-back-squat");
+    expect(versionIdsOf(groups, "movement:SQA1")).toContain("barbell-back-squat");
     expect(idsOf(groups)).not.toContain("exercise:barbell-back-squat");
   });
 
@@ -162,41 +162,41 @@ describe("searchCatalogGroups", () => {
   it("returns the family for a family query and keeps every version beneath it", () => {
     const result = searchCatalogGroups(groups(), "squat");
 
-    expect(result[0].id).toBe("movement:squat");
-    expect(versionIdsOf(result, "movement:squat")).toEqual([
-      "barbell-squat",
-      "barbell-high-bar-squat",
-      "barbell-low-bar-squat",
-      "squat--kettlebell",
+    expect(result[0].id).toBe("movement:SQA1");
+    expect(versionIdsOf(result, "movement:SQA1")).toEqual([
+      "SQA1.EQBB.RKBR",
+      "SQA1.EQBB.RKHB",
+      "SQA1.EQBB.RKLB",
+      "SQA1.EQKB",
     ]);
   });
 
   it("reveals and highlights the matching version for a modifier query", () => {
     const result = searchCatalogGroups(groups(), "high bar");
 
-    expect(result[0].id).toBe("movement:squat");
-    expect(result[0].versions.some((version) => version.id === "barbell-high-bar-squat")).toBe(true);
+    expect(result[0].id).toBe("movement:SQA1");
+    expect(result[0].versions.some((version) => version.id === "SQA1.EQBB.RKHB")).toBe(true);
     // Highlighted, not filtered down to: the sibling versions stay visible so
     // the user can compare them, and only the match is called out.
-    expect(result[0].matchedVersionIds).toEqual(["barbell-high-bar-squat"]);
+    expect(result[0].matchedVersionIds).toEqual(["SQA1.EQBB.RKHB"]);
     expect(result[0].versions).toHaveLength(4);
   });
 
   it("finds a family by its own name when no version carries that word", () => {
-    // "cable pulldown" is the only version of the Pull-up and Pulldown family
-    // here, and neither its name, its alias nor its muscle contains "pull-up".
+    // "Cable Lat Pull" is the only version of the Pull-up family here, and
+    // neither its name, its alias nor its muscle contains "pull-up".
     // Only the family row can answer this query.
     const result = searchCatalogGroups(groups(), "pull-up");
 
-    expect(idsOf(result)).toEqual(["movement:pull-up-pulldown"]);
-    expect(result[0].versions.map((version) => version.id)).toEqual(["cable-pulldown"]);
+    expect(idsOf(result)).toEqual(["movement:SUA1"]);
+    expect(result[0].versions.map((version) => version.id)).toEqual(["SUA1.EQCB"]);
     expect(result[0].matchedVersionIds).toEqual([]);
   });
 
   it("drops a family whose name and versions both miss the query", () => {
     const result = searchCatalogGroups(groups(), "high bar");
 
-    expect(idsOf(result)).not.toContain("movement:bench-press");
+    expect(idsOf(result)).not.toContain("movement:SPA1");
   });
 
   it("keeps standalone and user entries searchable", () => {
@@ -208,7 +208,7 @@ describe("searchCatalogGroups", () => {
     // "high bar squat" is an alias of the high-bar version; no display name in
     // the fixture contains that phrase.
     expect(searchCatalogGroups(groups(), "high bar squat")[0].matchedVersionIds).toEqual([
-      "barbell-high-bar-squat",
+      "SQA1.EQBB.RKHB",
     ]);
     expect(idsOf(searchCatalogGroups(groups(), "abdominals"))).toEqual(["exercise:ab-wheel-rollout"]);
   });
@@ -223,7 +223,7 @@ describe("searchCatalogGroups", () => {
     const result = searchCatalogGroups(groups(), "squat");
 
     expect(idsOf(result)).toEqual([
-      "movement:squat",
+      "movement:SQA1",
       "exercise:barbell-back-squat",
       "exercise:user-zercher",
     ]);
@@ -242,11 +242,11 @@ describe("filterGroupVersions", () => {
       (version) => version.catalogItem?.muscles.primary.includes("quads") ?? false,
     );
 
-    expect(idsOf(result)).toEqual(["movement:squat"]);
-    // `barbell-low-bar-squat` is a glutes entry in the same family.
-    expect(versionIdsOf(result, "movement:squat")).toEqual([
-      "barbell-squat",
-      "barbell-high-bar-squat",
+    expect(idsOf(result)).toEqual(["movement:SQA1"]);
+    // `SQA1.EQBB.RKLB` is a glutes entry in the same family.
+    expect(versionIdsOf(result, "movement:SQA1")).toEqual([
+      "SQA1.EQBB.RKBR",
+      "SQA1.EQBB.RKHB",
     ]);
   });
 
@@ -262,19 +262,19 @@ describe("filterGroupVersions", () => {
     // The Squat family keeps its barbell versions; the ab wheel entry and the
     // user exercise have nothing left and are gone, not left showing zero.
     expect(idsOf(barbellOnly)).toEqual([
-      "movement:squat",
-      "movement:bench-press",
+      "movement:SQA1",
+      "movement:SPA1",
       "exercise:barbell-back-squat",
     ]);
   });
 
   it("forgets a highlight whose version the filter removed", () => {
-    const kept = filterGroupVersions(groups(), (version) => version.id === "barbell-squat");
+    const kept = filterGroupVersions(groups(), (version) => version.id === "SQA1.EQBB.RKBR");
 
     // The high-bar version was the match, and it is gone; claiming it is still
     // highlighted would open the family on a row that is not there.
     expect(kept[0].matchedVersionIds).toEqual([]);
-    expect(versionIdsOf(kept, "movement:squat")).toEqual(["barbell-squat"]);
+    expect(versionIdsOf(kept, "movement:SQA1")).toEqual(["SQA1.EQBB.RKBR"]);
   });
 });
 
@@ -286,57 +286,76 @@ describe("OEC display groups", () => {
   const groups = groupCatalogItems(selectable, input => resolveExerciseIdentity(input, context));
   const versions = groups.flatMap(group => group.versions);
 
-  it("lists each preferred name once and retains every shipped ID with its original metadata", () => {
+  it("lists each canonical OEC exercise once and retains every shipped ID with its original metadata", () => {
     const setups = versions.flatMap(version => [version, ...(version.otherSetups ?? [])]);
-    expect(versions).toHaveLength(2970);
+    expect(versions).toHaveLength(exerciseCatalog.length);
     expect(versions.every(version => version.oec?.preferredId === version.id)).toBe(true);
     expect(setups.map(setup => setup.id).sort()).toEqual(exerciseCatalog.map(item => item.id).sort());
     expect(setups.every(setup => setup.catalogItem === context.catalogById.get(setup.id))).toBe(true);
-    expect(groups.filter(group => !group.standalone)).toHaveLength(13);
+    expect(groups.filter(group => !group.standalone).length).toBeGreaterThan(700);
+    expect(groups.filter(group => group.standalone)).toHaveLength(0);
   });
 
-  it.each(["BB Curl", "bb-curl", "Curl – Barbell", "Biceps Curls With Barbell", "sfa1.eqbb"])(
-    "finds the preferred name and every setup for %s", query => {
-      const curls = searchCatalogGroups(groups, query).find(group => group.movementId === "curl")!;
-      expect(curls.matchedVersionIds).toContain("barbell-curl");
-      const row = curls.versions.find(version => version.id === "barbell-curl")!;
-      expect(row.otherSetups?.map(setup => setup.id)).toEqual(["biceps-curls-with-barbell", "curl-barbell"]);
+  it.each(["Barbell Curl", "barbell curl", "SFA1.EQBB", "sfa1.eqbb"])(
+    "finds the canonical OEC curl version for %s", query => {
+      const curls = searchCatalogGroups(groups, query).find(group => group.movementId === "SFA1")!;
+      expect(curls.matchedVersionIds).toContain("SFA1.EQBB");
+      const row = curls.versions.find(version => version.id === "SFA1.EQBB")!;
+      expect(row.name).toBe("Barbell Curl");
     },
   );
 
   it("keeps an exact name visible ahead of the picker result limit", () => {
     const matches = searchCatalogGroups(groups, "Row");
-    expect(matches.length).toBeGreaterThan(60);
-    expect(matches[0].matchedVersionIds).toContain("row");
+    expect(matches.length).toBeGreaterThan(20);
+    expect(matches[0].id).toBe("movement:SRA1");
+    expect(matches[0].matchedVersionIds).toContain("SRA1");
   });
 
-  it("retains only matching setups across successive filters, even if the preferred one drops out", () => {
-    const curls = searchCatalogGroups(groups, "BB Curl");
-    const filtered = filterGroupVersions(curls, version => version.id === "curl-barbell");
+  it("retains only matching versions across successive filters, including grouped setups", () => {
+    const curls = searchCatalogGroups(groups, "Barbell Curl");
+    const filtered = filterGroupVersions(curls, version => version.id === "SFA1.EQBB");
     expect(filtered).toMatchObject([{
-      matchedVersionIds: ["curl-barbell"], versions: [{ id: "curl-barbell", name: "Curl – Barbell", otherSetups: [] }],
+      id: "movement:SFA1",
+      matchedVersionIds: ["SFA1.EQBB"],
+      versions: [{ id: "SFA1.EQBB", name: "Barbell Curl" }],
     }]);
-    expect(filterGroupVersions(filtered, version => version.id === "barbell-curl")).toEqual([]);
-    expect(versions.find(version => version.id === "barbell-curl")?.otherSetups).toHaveLength(2);
+    expect(filterGroupVersions(filtered, version => version.id === "SFA1.EQDB")).toEqual([]);
+
+    // Also verify `otherSetups` fallback when the primary setup is filtered out.
+    const alt = versions.find(version => version.id === "SFA1.EQBB.BPST")!;
+    const primary = { ...versions.find(version => version.id === "SFA1.EQBB")!, otherSetups: [alt] };
+    const synthetic: CatalogGroup[] = [{
+      id: "movement:SFA1", movementId: "SFA1", name: "Curl", standalone: false,
+      versions: [primary], matchedVersionIds: ["SFA1.EQBB"],
+    }];
+    const onlyAlt = filterGroupVersions(synthetic, version => version.id === "SFA1.EQBB.BPST");
+    expect(onlyAlt).toMatchObject([{
+      matchedVersionIds: ["SFA1.EQBB.BPST"],
+      versions: [{ id: "SFA1.EQBB.BPST", name: alt.name, otherSetups: [] }],
+    }]);
+    expect(filterGroupVersions(onlyAlt, version => version.id === "SFA1.EQBB")).toEqual([]);
   });
 
-  it("does not group distinct exercises that happen to share a code", () => {
-    expect(versions.filter(version => version.oec?.codes[0] === "SPA1.EQBB").map(version => version.id))
-      .toEqual(expect.arrayContaining(["barbell-bench-press", "bench-press-powerlifting"]));
+  it("keeps distinct OEC codes under the same movement family as independent versions", () => {
+    const benchVersions = versions.filter(version => version.oec?.codes[0].startsWith("SPA1.EQBB"));
+    expect(benchVersions.map(version => version.id)).toEqual(
+      expect.arrayContaining(["SPA1.EQBB", "SPA1.EQBB.GWCL", "SPA1.EQBB.HLPS"]),
+    );
   });
 
   it("keeps custom names and standalone corrections independent of the shipped group", () => {
-    const user = { id: "user-curl", name: "Barbell Curl", createdAt: "2026-11-01" };
+    const user = { id: "user-curl", name: "Barbell curl", createdAt: "2026-11-01" };
     const corrected = createMigrationContext([], [user], [{
-      id: "override-curl", targetKind: "exercise-id", targetValue: "curl-barbell",
+      id: "override-curl", targetKind: "exercise-id", targetValue: "SFA1.EQBB.BPST",
       movementId: null, movementModifierIds: [], updatedAt: "2026-11-01",
     }]);
     const result = groupCatalogItems([
-      ...selectable.filter(item => item.id === "barbell-curl" || item.id === "curl-barbell"),
+      ...selectable.filter(item => item.id === "SFA1.EQBB" || item.id === "SFA1.EQBB.BPST"),
       { id: user.id, name: user.name, source: "user", userExercise: user },
     ], input => resolveExerciseIdentity(input, corrected));
-    expect(idsOf(result)).toEqual(["movement:curl", "exercise:user-curl", "exercise:curl-barbell"]);
+    expect(idsOf(result)).toEqual(["movement:SFA1", "exercise:user-curl", "exercise:SFA1.EQBB.BPST"]);
     expect(result.flatMap(group => group.versions).filter(version => version.oec).map(version => version.id))
-      .toEqual(["barbell-curl"]);
+      .toEqual(["SFA1.EQBB"]);
   });
 });

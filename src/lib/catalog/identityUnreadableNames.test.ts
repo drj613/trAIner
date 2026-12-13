@@ -48,12 +48,23 @@ describe("resolveExerciseIdentity — a name it cannot read", () => {
     // otherwise have had — the canonical id is checked first and still wins.
     const identity = resolve({
       kind: "stored-exercise",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
+      slotId: "slot-1",
+      performedName: {} as unknown as string,
+    });
+    expect(identity.concreteExerciseId).toBe("SQA1.EQBB.RKHB");
+    expect(identity.movementId).toBe("SQA1");
+
+    // Legacy canonical IDs redirect to their OEC code even when the name is unreadable.
+    const redirected = resolve({
+      kind: "stored-exercise",
       canonicalExerciseId: "barbell-high-bar-squat",
       slotId: "slot-1",
       performedName: {} as unknown as string,
     });
-    expect(identity.concreteExerciseId).toBe("barbell-high-bar-squat");
-    expect(identity.movementId).toBe("squat");
+    expect(redirected.concreteExerciseId).toBe("SQA1.EQBB.RKHB");
+    expect(redirected.movementId).toBe("SQA1");
+    expect(redirected.source).toBe("legacy-redirect");
   });
 
   it("treats a non-string import name as absent", () => {
@@ -78,11 +89,11 @@ describe("resolveExerciseIdentity — a name it cannot read", () => {
     // The control. A guard that also changed the healthy path would be a worse
     // bug than the one it fixes.
     expect(resolve({ kind: "import-name", name: "High Bar Back Squat" })).toMatchObject({
-      concreteExerciseId: "barbell-high-bar-squat",
-      movementId: "squat",
+      concreteExerciseId: "SQA1.RKHB",
+      movementId: "SQA1",
     });
     expect(resolve({ kind: "stored-exercise", slotId: "s", performedName: "High Bar Back Squat" }))
-      .toMatchObject({ concreteExerciseId: "barbell-high-bar-squat", performedName: "High Bar Back Squat" });
+      .toMatchObject({ concreteExerciseId: "SQA1.RKHB", performedName: "High Bar Back Squat" });
   });
 });
 

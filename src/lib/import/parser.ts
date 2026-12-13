@@ -1,7 +1,7 @@
 import { matchExercise, type MatchExerciseContext, type MatchResult } from "@/lib/catalog/match";
 import { normalizeExerciseName, toTitleCase } from "@/lib/catalog/normalize";
 import { resolveCatalogMuscles } from "@/lib/analysis/muscles";
-import { oecCodeInput, oecForItem, oecForName, oecRelease, readOecReference, resolvedCodeLabel } from "@/lib/catalog/oec";
+import { oecCodeInput, oecForItem, oecForName, oecLegacyRedirects, oecRelease, readOecReference, resolvedCodeLabel } from "@/lib/catalog/oec";
 import { prepareImportName, type IdentityAlias } from "@/lib/catalog/identity";
 import { disambiguationsByNormalizedName } from "@/lib/catalog/registries";
 import { normalizeSectionType } from "@/lib/programs/domain";
@@ -70,7 +70,8 @@ function runMatch(name: string, inputs: MatchInputs, source: ImportPayload): Mat
         { ...oecRelease, code, ...ref, versionId: explicitId });
     }
     const exact = matchExercise(explicitId, inputs.aliases, inputs.userExercises, inputs.matchContext);
-    if (exact.kind !== "matched" || exact.item.id !== explicitId) return conflict;
+    const redirectedExplicit = oecLegacyRedirects.get(explicitId);
+    if (exact.kind !== "matched" || (exact.item.id !== explicitId && exact.item.id !== redirectedExplicit)) return conflict;
     const entry = oecForItem(exact.item);
     if (entry && oecForName(name).some(owner => owner.preferredId === entry.preferredId)) return { ...exact, oec: entry };
     if (normalizeExerciseName(name) === normalizeExerciseName(exact.item.name)) return exact;
@@ -89,20 +90,11 @@ function runMatch(name: string, inputs: MatchInputs, source: ImportPayload): Mat
     const id = prior[0]?.canonicalExerciseId;
     if (id) {
       const existing = matchExercise(id, inputs.aliases, inputs.userExercises, inputs.matchContext);
-      if (existing.kind === "matched" && existing.item.id === id) return existing;
+      const redirectedId = oecLegacyRedirects.get(id);
+      if (existing.kind === "matched" && (existing.item.id === id || existing.item.id === redirectedId)) return existing;
     }
   }
-  const match = matchExercise(name, inputs.aliases, inputs.userExercises, inputs.matchContext, reference);
-  // Old search terms can omit equipment or even name another task. Keep
-  // those reachable as suggestions without assigning a new history to one.
-  if (match.kind === "matched" && match.via === "alias" && !match.oec && oecForItem(match.item)
-    && !oecForName(name).length && match.item.aliases.some(alias => normalizeExerciseName(alias) === normalizeExerciseName(name))) {
-    return {
-      kind: "underspecified", matchedModifierIds: [], nonIdentityAnnotations: [],
-      candidates: [{ exerciseId: match.item.id, name: match.item.name, score: 1 }],
-    };
-  }
-  return match;
+  return matchExercise(name, inputs.aliases, inputs.userExercises, inputs.matchContext, reference);
 }
 
 function displayName(name: string, match: MatchResult): string {
@@ -118,6 +110,9 @@ function displayName(name: string, match: MatchResult): string {
     return name;
   }
   const canonical = match.oec.canonicalName;
+  if (oecCodeInput(name) === undefined && normalizeExerciseName(name) === normalizeExerciseName(canonical)) {
+    return name;
+  }
   return /^[a-z]/.test(canonical) ? toTitleCase(canonical) : canonical;
 }
 

@@ -7,9 +7,20 @@ import {
   storedOccurrenceCounts,
   type ResolutionGroup,
 } from "@/lib/import/resolution";
-import { makeEightBackSquatReview } from "@/lib/import/resolution.testFixtures";
+import { normalizePayload } from "@/lib/import/parser";
+import eightBackSquats from "@/lib/import/__fixtures__/eight-back-squats.json";
 
-const { review, expectedEightPaths } = makeEightBackSquatReview();
+const expectedEightPaths = [
+  "days.1.sections.0.groups.0.exercises.0",
+  "days.1.sections.0.groups.0.exercises.1.variants.0",
+  "days.2.sections.0.groups.0.exercises.0",
+  "days.2.sections.0.groups.0.exercises.1.variants.0",
+  "days.3.sections.0.groups.0.exercises.0",
+  "overrides.0.days.1.sections.0.groups.0.exercises.0",
+  "overrides.0.days.1.sections.0.groups.0.exercises.1",
+  "overrides.0.days.1.sections.0.groups.1.exercises.0",
+];
+const review = normalizePayload(eightBackSquats as unknown as Record<string, unknown>);
 const items = extractUnresolvedExercises(review.warnings);
 const groups = groupResolutionOccurrences(review.warnings);
 const storedCounts = storedOccurrenceCounts(review.program, groups);
@@ -66,7 +77,7 @@ describe("ResolutionStep: a Remember tick that could never take effect", () => {
     const path = group.occurrences[0].path;
     return renderStep({
       groups: [group],
-      resolutions: { [path]: "barbell-low-bar-squat" },
+      resolutions: { [path]: "SQA1.EQBB.RKLB" },
       storedCounts: { [group.groupKey]: 1 },
     });
   }
@@ -125,18 +136,18 @@ describe("ResolutionStep grouped choices", () => {
     const { onChange } = renderStep();
     await user.selectOptions(
       screen.getByLabelText("Choose version for Back Squat"),
-      "barbell-high-bar-squat",
+      "SQA1.EQBB.RKHB",
     );
     expect(onChange.mock.calls.map(([path]) => path)).toEqual(expectedEightPaths);
     expect(
-      onChange.mock.calls.every(([, id]) => id === "barbell-high-bar-squat"),
+      onChange.mock.calls.every(([, id]) => id === "SQA1.EQBB.RKHB"),
     ).toBe(true);
   });
 
   it("does not tick Remember for the user, and reports an explicit tick", async () => {
     const user = userEvent.setup();
     const { onRememberChange } = renderStep({
-      resolutions: uniform("barbell-low-bar-squat"),
+      resolutions: uniform("SQA1.EQBB.RKLB"),
     });
     const remember = screen.getByRole("checkbox", { name: /^Remember "Back Squat"/ });
     expect(remember).not.toBeChecked();
@@ -145,14 +156,14 @@ describe("ResolutionStep grouped choices", () => {
   });
 
   it("cannot remember an ambiguous name, but can remember an agreed one", () => {
-    const agreed = renderStep({ resolutions: uniform("barbell-low-bar-squat") });
+    const agreed = renderStep({ resolutions: uniform("SQA1.EQBB.RKLB") });
     expect(
       screen.getByRole("checkbox", { name: /^Remember "Back Squat"/ }),
     ).toBeEnabled();
     agreed.unmount();
 
-    const split = uniform("barbell-low-bar-squat");
-    split[expectedEightPaths[3]] = "barbell-high-bar-squat";
+    const split = uniform("SQA1.EQBB.RKLB");
+    split[expectedEightPaths[3]] = "SQA1.EQBB.RKHB";
     renderStep({ resolutions: split });
     expect(
       screen.getByRole("checkbox", { name: /^Remember "Back Squat"/ }),
@@ -172,9 +183,9 @@ describe("ResolutionStep grouped choices", () => {
   });
 
   it("names the exercise and the chosen version in the Remember label", () => {
-    const agreed = renderStep({ resolutions: uniform("barbell-low-bar-squat") });
+    const agreed = renderStep({ resolutions: uniform("SQA1.EQBB.RKLB") });
     expect(
-      screen.getByRole("checkbox", { name: 'Remember "Back Squat" as Low Bar Back Squat' }),
+      screen.getByRole("checkbox", { name: 'Remember "Back Squat" as Barbell Low-Bar Back Squat' }),
     ).toBeInTheDocument();
     agreed.unmount();
 
@@ -199,9 +210,9 @@ describe("ResolutionStep grouped choices", () => {
     }
     await user.selectOptions(
       screen.getByLabelText(`Choose version for Back Squat at ${expectedEightPaths[2]}`),
-      "barbell-low-bar-squat",
+      "SQA1.EQBB.RKLB",
     );
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith(expectedEightPaths[2], "barbell-low-bar-squat");
+    expect(onChange).toHaveBeenCalledWith(expectedEightPaths[2], "SQA1.EQBB.RKLB");
   });
 });

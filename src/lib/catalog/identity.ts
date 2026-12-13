@@ -1,4 +1,5 @@
 import { normalizeExerciseName } from "./normalize";
+import { oecCatalogItem } from "./oec";
 // The one existing rendered-as-text rule, imported rather than reimplemented.
 // It keeps a last-resort label showing `7` instead of nothing — the settled
 // choice at `historyUtils.ts:153` — where a blanking variant here would have
@@ -170,7 +171,9 @@ function resultForConcrete(
   context: ExerciseIdentityContext,
 ): ExerciseIdentityResult {
   const override = context.normalizationOverrides.find(
-    (candidate) => candidate.targetKind === "exercise-id" && candidate.targetValue === resolved.item.id,
+    (candidate) =>
+      candidate.targetKind === "exercise-id" &&
+      (candidate.targetValue === resolved.item.id || context.redirects.get(candidate.targetValue) === resolved.item.id),
   );
   const movementId = override ? override.movementId ?? undefined : resolved.item.movementId;
   const movementModifierIds = orderedModifierIds(
@@ -297,11 +300,20 @@ function resolveCanonicalId(
   const catalogItem = context.catalogById.get(canonicalExerciseId);
   if (catalogItem) return resultForConcrete({ item: catalogItem, source: "catalog-id" }, input, context);
 
-  // TODO(2026-09-30): remove legacy exercise ID redirects after the compatibility window.
   const redirectedExerciseId = context.redirects.get(canonicalExerciseId);
-  const redirectedItem = redirectedExerciseId ? context.catalogById.get(redirectedExerciseId) : undefined;
-  if (redirectedItem) {
-    return resultForConcrete({ item: redirectedItem, source: "legacy-redirect" }, input, context);
+  if (redirectedExerciseId) {
+    const redirectedItem = context.catalogById.get(redirectedExerciseId)
+      ?? (context.catalogById.has("SQA1") ? oecCatalogItem(redirectedExerciseId) : undefined);
+    if (redirectedItem) {
+      return resultForConcrete({ item: redirectedItem, source: "legacy-redirect" }, input, context);
+    }
+  }
+
+  // Dynamically composed valid OEC codes (e.g. SGA1.EQCB.BPST) resolve
+  // directly when running against the built-in OEC catalog.
+  if (context.catalogById.has("SQA1")) {
+    const composed = oecCatalogItem(canonicalExerciseId);
+    if (composed) return resultForConcrete({ item: composed, source: "catalog-id" }, input, context);
   }
 
   return undefined;
@@ -320,7 +332,11 @@ function resolveName(
     (candidate) => normalizeExerciseName(candidate.normalizedAlias || candidate.alias) === prepared.normalizedName,
   );
   if (alias) {
-    const catalogItem = context.catalogById.get(alias.canonicalExerciseId);
+    const redirected = context.redirects.get(alias.canonicalExerciseId);
+    const catalogItem =
+      context.catalogById.get(alias.canonicalExerciseId) ??
+      (redirected ? context.catalogById.get(redirected) : undefined) ??
+      (context.catalogById.has("SQA1") ? oecCatalogItem(redirected ?? alias.canonicalExerciseId) : undefined);
     if (catalogItem) return resultForConcrete({ item: catalogItem, source: "saved-alias" }, input, context);
     const customExercise = context.userExercises.find((exercise) => exercise.id === alias.canonicalExerciseId);
     if (customExercise) {

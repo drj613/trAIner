@@ -107,7 +107,7 @@ describe("classifyAliases — colliding remembered aliases", () => {
     id: "alias-older",
     alias: "90/90 Hamstring",
     normalizedAlias: "90/90 hamstring",
-    canonicalExerciseId: "pull-up",
+    canonicalExerciseId: "SUA1.EQBW",
     provenance: "remembered",
     createdAt: "2026-01-01T00:00:00.000Z",
   };
@@ -115,7 +115,7 @@ describe("classifyAliases — colliding remembered aliases", () => {
     id: "alias-newer",
     alias: "90 90 Hamstring",
     normalizedAlias: "90 90 hamstring",
-    canonicalExerciseId: "goblet-squat",
+    canonicalExerciseId: "SQA1.RKGB",
     provenance: "remembered",
     createdAt: "2026-06-01T00:00:00.000Z",
   };
@@ -140,7 +140,7 @@ describe("classifyAliases — colliding remembered aliases", () => {
     const candidate: AliasDocument = {
       ...older,
       id: "alias-offset",
-      canonicalExerciseId: "goblet-squat",
+      canonicalExerciseId: "SQA1.RKGB",
       createdAt: "2026-05-31T23:00:00.000-02:00",
     };
 
@@ -154,7 +154,7 @@ describe("classifyAliases — colliding remembered aliases", () => {
   // readable one by sitting in the store first.
   it("prefers the row whose createdAt can be read at all", () => {
     const incumbent = { ...newer, createdAt: undefined } as unknown as AliasDocument;
-    const candidate: AliasDocument = { ...older, canonicalExerciseId: "goblet-squat" };
+    const candidate: AliasDocument = { ...older, canonicalExerciseId: "SQA1.RKGB" };
 
     expect(classifyAliases([incumbent, candidate], [], "unclassified")).toEqual([{
       ...candidate,
@@ -207,7 +207,7 @@ describe("classifyAliases — how much malformation is still recoverable", () =>
     expect(classifyAliases([row(overrides)], [], "all")).toEqual([{
       ...row(overrides),
       normalizedAlias: "romanian deadlift",
-      canonicalExerciseId: "romanian-deadlift",
+      canonicalExerciseId: "SHA2",
       provenance: "legacy-auto",
     }]);
   });
@@ -263,7 +263,7 @@ describe("classifyAliases — classification scope", () => {
     id: "alias-noise",
     alias: "3x8 @ RPE 7",
     normalizedAlias: "3x8 rpe 7",
-    canonicalExerciseId: "romanian-deadlift",
+    canonicalExerciseId: "SHA2",
     provenance: "legacy-auto",
     createdAt: "2026-08-18T00:00:00.000Z",
   };
@@ -318,7 +318,7 @@ describe("classifyAliases — a restore keeps the key its writer chose", () => {
     id: "alias-new",
     alias: annotated,
     normalizedAlias: strippedToken,
-    canonicalExerciseId: "goblet-squat",
+    canonicalExerciseId: "SQA1.RKGB",
     provenance: "remembered",
     createdAt: "2026-08-18T00:00:00.000Z",
     ...overrides,
@@ -332,19 +332,19 @@ describe("classifyAliases — a restore keeps the key its writer chose", () => {
 
   it("keeps a remembered correction on the phrase-stripped token the resolver reads", () => {
     const row = rememberedRow();
-    expect(resolves([row], annotated)).toBe("goblet-squat");
+    expect(resolves([row], annotated)).toBe("SQA1.RKGB");
 
     const classified = classifyAliases([row], [], "unclassified");
 
     expect(classified.map((alias) => alias.normalizedAlias)).toEqual([strippedToken]);
-    expect(resolves(classified, annotated)).toBe("goblet-squat");
+    expect(resolves(classified, annotated)).toBe("SQA1.RKGB");
   });
 
   it("keeps both generations of key when one display name carries a legacy row and a new one", () => {
     const legacy = rememberedRow({
       id: "alias-legacy",
       normalizedAlias: unstrippedToken,
-      canonicalExerciseId: "barbell-high-bar-squat",
+      canonicalExerciseId: "SQA1.EQBB.RKHB",
       createdAt: "2026-01-01T00:00:00.000Z",
     });
 
@@ -354,7 +354,7 @@ describe("classifyAliases — a restore keeps the key its writer chose", () => {
       ["alias-legacy", unstrippedToken],
       ["alias-new", strippedToken],
     ]);
-    expect(resolves(classified, annotated)).toBe("goblet-squat");
+    expect(resolves(classified, annotated)).toBe("SQA1.RKGB");
   });
 
   // The decoupling guard. If the key preference is inverted without splitting

@@ -8,7 +8,7 @@ const ROUTINE = JSON.stringify({
     sections: [{
       type: "strength",
       name: "Main lifts",
-      groups: [{ type: "single", exercises: [{ name: "Barbell Bench Press", sets: 4, reps: "6", load: "80", unit: "kg" }] }],
+      groups: [{ type: "single", exercises: [{ name: "Barbell Bench Press", sets: 4, reps: "6", load: "RPE 8", unit: "kg" }] }],
     }],
   }],
 });
@@ -88,7 +88,7 @@ test("a selected routine JSON file saves and reloads the reviewed prescription",
   await page.reload();
   await expect(page.getByText("Uploaded Routine", { exact: true })).toBeVisible();
   await page.getByText("Press Day", { exact: true }).click();
-  await expect(page.getByText(/4×\s*6\s*80/)).toBeVisible();
+  await expect(page.getByText(/4×\s*6\s*RPE 8/)).toBeVisible();
 });
 
 test("backup file guidance preserves the current import and stored routines and history", async ({ browser }) => {

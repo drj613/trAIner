@@ -925,7 +925,7 @@ describe("a correction regroups history without rewriting what was logged", () =
         alias: misspelled,
         // The catalogue version the slot itself resolves to, so the corrected
         // row joins the very family the drawer is showing.
-        canonicalExerciseId: "bench-press",
+        canonicalExerciseId: "SPA1",
         provenance: "remembered",
       });
     });
