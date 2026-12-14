@@ -17,7 +17,7 @@ import { resolveNextDay } from "@/lib/workout/dayResolver";
 import { useLocalData } from "@/components/app/LocalDataProvider";
 import { useIsIrisMobile, useIsPhone } from "@/components/app/ThemeProvider";
 import { MobileActions, MobileWorkout, useMobileLogging, WorkoutFeedback } from "./MobileWorkout";
-import { draftForSet, groupFor } from "@/lib/workout/mobileSets";
+import { groupFor } from "@/lib/workout/mobileSets";
 import { IrisSetEntry } from "./IrisSetEntry";
 import { SetCell, classifyCell } from "./SetCell";
 import type { ProgramDocument, ProgramDay, ProgramExercise, ProgramSection, WorkoutLogDocument } from "@/lib/programs/types";
@@ -364,7 +364,7 @@ const ExerciseRow = memo(function ExerciseRow({
           </button>
         )}
         {mobile && !readOnly && (
-          <IrisSetEntry exercise={exercise} cells={cells} onCellChange={onCellChange} />
+          <IrisSetEntry exercise={exercise} cells={cells} />
         )}
       </div>
       {/* Timer + note share one line — two rows per exercise was the single
@@ -1068,7 +1068,6 @@ function WorkoutBody({
   const mobile = useMobileLogging(day, cells, sessionMode === "active" && !alreadyComplete && !saved, handleCellChange);
   const lockedOnPhone = phone && (saved || alreadyComplete !== false);
   const historyId = historyTarget?.exerciseId;
-  const draftOpen = historyId && mobile?.draftFor(historyId);
   const nextEmpty = historyId ? cells[historyId]?.indexOf("") ?? -1 : -1;
 
   const handleAddSet = useCallback((exId: string) => {
@@ -1265,13 +1264,12 @@ function WorkoutBody({
           rows={historyView?.rows ?? []}
           activeVersionKey={historyView?.activeVersionKey}
           previousSession={historyView?.previousSession}
-          onReuse={mobile && historyId && nextEmpty >= 0 && !draftOpen ? (set) => {
-            mobile.edit(historyId, draftForSet(set));
+          onReuse={mobile && historyId && nextEmpty >= 0 ? (set) => {
+            mobile.reuseSet(historyId, nextEmpty, set);
             setHistoryTarget(null);
           } : undefined}
-          reuseHint={mobile && nextEmpty >= 0 ? draftOpen
-            ? "Finish or cancel the open set before reusing another."
-            : `Tap a set to edit it as set ${nextEmpty + 1}.` : undefined}
+          reuseHint={mobile && nextEmpty >= 0
+            ? `Tap a set to fill set ${nextEmpty + 1}.` : undefined}
           status={typeof historyData === "string" ? historyData : "ready"}
           onRetry={() => openHistoryFor(historyTarget.exerciseName, historyTarget.exerciseId)}
           onCorrect={setCorrectionTarget}

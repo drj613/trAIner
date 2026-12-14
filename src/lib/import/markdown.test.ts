@@ -1,4 +1,3 @@
-import { suggestedSet } from "@/lib/workout/mobileSets";
 import { countWeeklyVolume } from "@/lib/analysis/volume";
 import { resolveCountsTowardVolume } from "@/lib/analysis/volumeRole";
 import { getRenderableDays } from "@/lib/programs/overrides";
@@ -107,12 +106,12 @@ describe("the Markdown routine in Prompt Studio", () => {
   });
 
   it.each(["load: 62,5 | unit: kg", "unit: kg | load: 62,5", "62,5 kg", "185 lb", "weight: 40 kg"])(
-    "silently strips prescribed weights (%s) and does not prefill mobile weight", load => {
+    "silently strips prescribed weights (%s)", load => {
       const { program } = parseRoutine(header + "- Barbell Bench Press | 3x8 | " + load);
       const exercise = program.days[0].sections[0].groups[0].exercises[0];
       expect(exercise.load).toBeUndefined();
       expect(exercise.unit).toBeUndefined();
-      expect(suggestedSet(exercise, "")).toEqual({ weight: "", unit: "lb", reps: "8" });
+      expect(exercise.reps).toBe("8");
     },
   );
 

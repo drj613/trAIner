@@ -35,7 +35,7 @@ The studio keeps your draft in memory as you move between screens. Reloading the
 ### Logging a workout
 
 - Go to **Today** to see the next incomplete workout in your active routine.
-- Tap an exercise name to see **Last time**. On your phone, tap a previous set to load its weight and reps into the next empty set. Adjust the numbers and tap **Log set**. Tap **Repeat** for another identical set. **Undo** is available for eight seconds.
+- Tap an exercise name to see **Last time**. On your phone, tap a previous set to fill and focus the next empty set cell so you can keep or edit it. Tap **Repeat** for another identical set. **Undo** is available for eight seconds.
 - The bottom bar follows the exercise you tap and switches to **Finish workout** after the final set. Tap the three dots beside it to finish early, add a day note, skip the day or turn on **Auto-start rest**. You can also type directly into any set cell.
 - Automatic rest starts after a recorded set or a full superset or circuit round. The timer uses the exercise’s rest interval, with a 90-second fallback. An explicit zero means no rest. Tap the countdown to pause or resume, **+30s** to extend it or **Skip** to dismiss it.
 - If equipment is busy, choose **More → Replace** before logging that exercise. Filter by available equipment and check the last weight for each alternative. Select **Keep the original load** only if you want to carry it over, then review the change.

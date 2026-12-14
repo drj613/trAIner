@@ -4,15 +4,14 @@ import type { ProgramDay, ProgramExercise, WorkoutSetLog } from "@/lib/programs/
 import type { CellMap } from "@/lib/workout/cellMap";
 import { readPreference, writePreference } from "@/lib/workspace/preferences";
 import {
-  afterSet, cellForDraft, completedRound, draftForSet, groupFor, nextExercise,
-  repeatableSet, roundRestSeconds, suggestedSet, type SetDraft,
+  afterSet, cellForSet, completedRound, groupFor, nextExercise,
+  repeatableSet, reuseCellForSet, roundRestSeconds,
 } from "@/lib/workout/mobileSets";
 import { useIsPhone } from "@/components/app/ThemeProvider";
 import { fmt, notifyRestDone, requestNotificationPermission } from "./RestTimer";
 import "./mobile-workout.css";
 
 const AUTO_REST = "trainer-auto-rest";
-type Draft = { index: number; value: SetDraft };
 type Rest = { end: number } | { paused: number };
 type Repeat = { id: string; index: number; value: string; before: Rest | null; started: Rest | null };
 type Change = (id: string, index: number, value: string) => void;
@@ -20,12 +19,13 @@ type Change = (id: string, index: number, value: string) => void;
 export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: boolean, change: Change) {
   const phone = useIsPhone();
   const [focused, focus] = useState<string>();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [pendingFocus, setPendingFocus] = useState<{ id: string; index: number } | null>(null);
   const [repeat, setRepeat] = useState<Repeat | null>(null);
   const [auto, setAuto] = useState(() => readPreference(AUTO_REST) === "on");
   const [durations, setDurations] = useState<Record<string, number>>({});
   const [rest, setRest] = useState<Rest | null>(null);
   const lastRepeat = useRef(-Infinity);
+  const reused = useRef<{ id: string; index: number } | null>(null);
 
   useEffect(() => {
     if (!repeat) return;
@@ -33,24 +33,21 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
     return () => clearTimeout(timeout);
   }, [repeat]);
 
-  if (!phone || !editable) return null;
-
-  function draftFor(id: string) {
-    const draft = drafts[id];
-    return draft?.index === cells[id]?.indexOf("") ? draft?.value : undefined;
-  }
-
-  function edit(id: string, value: SetDraft | null) {
-    const index = cells[id]?.indexOf("");
-    if (index == null || index < 0) return;
-    if (value) focus(id);
-    setDrafts(previous => {
-      const updated = { ...previous };
-      if (value) updated[id] = { index, value };
-      else delete updated[id];
-      return updated;
+  useEffect(() => {
+    if (!pendingFocus) return;
+    const { id, index } = pendingFocus;
+    const frame = requestAnimationFrame(() => {
+      setPendingFocus(null);
+      const input = document.getElementById(`cell-${id}-${index}`) as HTMLInputElement | null;
+      if (!input) return;
+      input.focus();
+      input.select();
+      input.scrollIntoView?.({ block: "center" });
     });
-  }
+    return () => cancelAnimationFrame(frame);
+  }, [pendingFocus]);
+
+  if (!phone || !editable) return null;
 
   function start(seconds: number) {
     if (!(seconds > 0) || !Number.isFinite(seconds)) return null;
@@ -61,14 +58,15 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
 
   function log(id: string, index: number, value: string, repeating = false) {
     const previous = cells[id]?.[index];
-    if (previous === undefined || previous === value || (repeating && previous !== "")) return;
+    const wasReused = reused.current?.id === id && reused.current?.index === index;
+    if (wasReused) reused.current = null;
+    if (previous === undefined || (previous === value && !wasReused) || (repeating && previous !== "")) return;
     const group = groupFor(day, id);
     const exercise = group?.exercises.find(ex => ex.id === id);
     if (!group || !exercise) return;
-    change(id, index, value);
-    if (drafts[id] && index <= drafts[id].index) edit(id, null);
+    if (previous !== value) change(id, index, value);
     setRepeat(null);
-    if (previous || !repeatableSet(value, exercise.unit)) return;
+    if ((previous && !wasReused) || !repeatableSet(value, exercise.unit)) return;
     focus(afterSet(group, cells, id, index));
     let started = null;
     if (auto && completedRound(group, cells, id, index)) {
@@ -77,12 +75,25 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
     if (repeating) setRepeat({ id, index, value, before: rest, started });
   }
 
-  function repeatSet(id: string, index: number, set: WorkoutSetLog) {
-    if (draftFor(id) || performance.now() - lastRepeat.current < 650) return;
+  function reuseSet(id: string, index: number, set: WorkoutSetLog) {
+    if (cells[id]?.[index] !== "") return;
     const exercise = groupFor(day, id)?.exercises.find(ex => ex.id === id);
-    const cell = cellForDraft(draftForSet(set), exercise?.unit);
+    const cell = reuseCellForSet(set, exercise?.unit);
+    if (!cell) return;
+    change(id, index, cell);
+    setRepeat(null);
+    reused.current = { id, index };
+    focus(id);
+    setPendingFocus({ id, index });
+  }
+
+  function repeatSet(id: string, index: number, set: WorkoutSetLog) {
+    if (performance.now() - lastRepeat.current < 650) return;
+    const exercise = groupFor(day, id)?.exercises.find(ex => ex.id === id);
+    const cell = cellForSet(set, exercise?.unit);
     if (!cell) return;
     lastRepeat.current = performance.now();
+    reused.current = null;
     log(id, index, cell, true);
   }
 
@@ -90,7 +101,7 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
     if (!repeat || cells[repeat.id]?.[repeat.index] !== repeat.value) return;
     change(repeat.id, repeat.index, "");
     lastRepeat.current = -Infinity;
-    edit(repeat.id, null);
+    reused.current = null;
     focus(repeat.id);
     if (repeat.started && rest === repeat.started) {
       const prior = repeat.before;
@@ -101,20 +112,12 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
 
   const next = nextExercise(day, cells, focused);
   const index = next ? cells[next.id].indexOf("") : -1;
-  const draft = next && draftFor(next.id);
-  const initial = next && suggestedSet(next, cells[next.id][index - 1] ?? "");
-  const entry = next && draft ? cellForDraft(draft, next.unit) : null;
 
   function openNext() {
-    if (!next) return;
-    if (draft && entry) log(next.id, index, entry);
-    else if (initial) edit(next.id, initial);
-    else {
-      // A timed hold, distance, or free-form prescription uses its text cell.
-      const input = document.getElementById(`cell-${next.id}-${index}`);
-      input?.focus();
-      input?.scrollIntoView?.({ block: "center" });
-    }
+    if (!next || index < 0) return;
+    const input = document.getElementById(`cell-${next.id}-${index}`);
+    input?.focus();
+    input?.scrollIntoView?.({ block: "center" });
   }
 
   function timerFor(exercise: Pick<ProgramExercise, "id">) {
@@ -134,8 +137,8 @@ export function useMobileLogging(day: ProgramDay, cells: CellMap, editable: bool
   }
 
   return {
-    focus, draftFor, edit, log, repeatSet, repeat, undo, auto, toggleAuto, timerFor,
-    rest, setRest, next, index, draft, initial, entry, openNext,
+    focus, log, reuseSet, repeatSet, repeat, undo, auto, toggleAuto, timerFor,
+    rest, setRest, next, index, openNext,
   };
 }
 
@@ -200,8 +203,7 @@ export function MobileActions({ finish, skip, note }: Actions) {
   const mobile = useContext(MobileWorkout);
   const menu = useRef<HTMLDialogElement>(null);
   if (!mobile) return null;
-  const { next, index, draft, initial, entry, openNext, auto, toggleAuto } = mobile;
-  const load = draft?.unit === "BW" ? "BW" : `${draft?.weight} ${draft?.unit}`;
+  const { next, index, openNext, auto, toggleAuto } = mobile;
   function select(action: () => void) {
     menu.current?.close();
     action();
@@ -211,9 +213,9 @@ export function MobileActions({ finish, skip, note }: Actions) {
       <button type="button" aria-label="Workout actions" aria-haspopup="dialog"
         className="btn ghost" onClick={() => menu.current?.showModal()}><Ellipsis size={21} /></button>
       {next ? (
-        <button type="button" className="btn primary mobile-next" disabled={!!draft && !entry} onClick={openNext}>
-          <span>{draft ? "Save" : initial ? "Log" : "Enter"} set {index + 1}</span>
-          <small>{draft && entry ? `${load} × ${draft.reps}` : next.name}</small>
+        <button type="button" className="btn primary mobile-next" onClick={openNext}>
+          <span>Enter set {index + 1}</span>
+          <small>{next.name}</small>
         </button>
       ) : (
         <button type="button" className="btn primary mobile-next" onClick={finish}>Finish workout</button>

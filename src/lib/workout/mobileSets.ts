@@ -1,64 +1,36 @@
 import type { ProgramDay, ProgramExercise, ProgramGroup, WeightUnit, WorkoutSetLog } from "@/lib/programs/types";
 import type { CellMap } from "./cellMap";
-import { sanitizePrescriptionLoad } from "./exerciseSwap";
 import { parseCellToSet } from "./sessionState";
 import { parseDuration } from "./parseDuration";
 
-export type SetDraft = { unit: WeightUnit | "BW"; weight: string; reps: string };
-
-export function validNumber(value: string, reps: boolean): boolean {
-  if (reps) return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
-  return /^\d+(?:\.\d+)?$/.test(value) && Number(value) <= Number.MAX_SAFE_INTEGER;
+function validReps(reps: unknown): reps is number {
+  return typeof reps === "number" && Number.isSafeInteger(reps) && reps > 0;
 }
 
-export function draftForSet(set: WorkoutSetLog): SetDraft {
-  return {
-    unit: set.weight == null ? "BW" : set.unit === "kg" ? "kg" : "lb",
-    weight: set.weight == null ? "" : String(set.weight),
-    reps: set.reps == null ? "" : String(set.reps),
-  };
+function validWeight(weight: unknown): weight is number {
+  return typeof weight === "number" && Number.isFinite(weight) && weight >= 0 && weight <= Number.MAX_SAFE_INTEGER;
 }
 
-export function cellForDraft(draft: SetDraft, unit: WeightUnit = "lb"): string | null {
-  const reps = draft.reps.trim();
-  if (!validNumber(reps, true)) return null;
-  if (draft.unit === "BW") return `BWx${reps}`;
-  const weight = draft.weight.trim().replace(",", ".");
-  if (!validNumber(weight, false)) return null;
-  const suffix = draft.unit === "kg" ? "kg" : unit === "kg" ? "lb" : "";
-  return `${weight}${suffix}x${reps}`;
+export function cellForSet(set: WorkoutSetLog, unit: WeightUnit = "lb"): string | null {
+  if (!validReps(set.reps)) return null;
+  if (set.weight == null) return `BWx${set.reps}`;
+  if (!validWeight(set.weight)) return null;
+  const suffix = set.unit === "kg" ? "kg" : unit === "kg" ? "lb" : "";
+  return `${set.weight}${suffix}x${set.reps}`;
+}
+
+export function reuseCellForSet(set: WorkoutSetLog, unit: WeightUnit = "lb"): string | null {
+  const complete = cellForSet(set, unit);
+  if (complete) return complete;
+  if (!validWeight(set.weight)) return null;
+  const suffix = set.unit === "kg" ? "kg" : unit === "kg" ? "lb" : "";
+  return `${set.weight}${suffix}`;
 }
 
 export function repeatableSet(cell: string, unit?: WeightUnit) {
   const set = parseCellToSet(cell, 1, unit);
-  if (!set.reps || set.rawCell || !cellForDraft(draftForSet(set), unit)) return null;
+  if (!set.reps || set.rawCell || !cellForSet(set, unit)) return null;
   return set;
-}
-
-export function suggestedSet(exercise: Pick<ProgramExercise, "load" | "unit" | "reps">, previous: string): SetDraft | null {
-  const load = sanitizePrescriptionLoad(exercise.load) ?? "";
-  const reps = exercise.reps?.trim() ?? "";
-  const bw = /^(bodyweight|bw)$/i.test(load);
-  const last = parseCellToSet(previous, 1, exercise.unit);
-  if (last.reps && last.weight === undefined && (bw || !load)) {
-    return { unit: "BW", weight: "", reps: String(last.reps) };
-  }
-  if (!bw && last.weight !== undefined && last.reps) {
-    const unit = last.unit ?? "lb";
-    if (!exercise.unit || exercise.unit === unit) {
-      return { unit, weight: String(last.weight), reps: String(last.reps) };
-    }
-  }
-
-  // Leave timed work and complex prescriptions to the original free-text grid.
-  const exact = /^\d+$/.test(reps);
-  if (!exact && !/^\d+\s*[-–]\s*\d+$/.test(reps)) return null;
-  if (bw) return { unit: "BW", weight: "", reps: exact ? reps : "" };
-  return {
-    unit: exercise.unit ?? "lb",
-    weight: "",
-    reps: exact ? reps : "",
-  };
 }
 
 export function restSeconds(ex: ProgramExercise): number | undefined {

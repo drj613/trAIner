@@ -1,5 +1,5 @@
 import type { ProgramDay, ProgramExercise, ProgramGroup } from "@/lib/programs/types";
-import { afterSet, cellForDraft, completedRound, draftForSet, nextExercise, repeatableSet, roundRestSeconds } from "./mobileSets";
+import { afterSet, cellForSet, completedRound, nextExercise, repeatableSet, reuseCellForSet, roundRestSeconds } from "./mobileSets";
 import { hydrateFromLog, serialiseSets } from "./sessionState";
 
 const lift = (id: string): ProgramExercise => ({
@@ -13,8 +13,7 @@ const day: ProgramDay = {
 
 it("keeps explicit units across a history pick, save, reload and autosave in a kg row", () => {
   const set = { setNumber: 1, weight: 142.5, reps: 6 };
-  const draft = draftForSet(set);
-  const cell = cellForDraft(draft, "kg");
+  const cell = reuseCellForSet(set, "kg");
   expect(cell).toBe("142.5lbx6");
   const sets = serialiseSets([cell!, "62.5kgx5"], "kg");
   const restored = hydrateFromLog({ exerciseId: "r", sets }, 2, "kg");
@@ -22,9 +21,11 @@ it("keeps explicit units across a history pick, save, reload and autosave in a k
   expect(serialiseSets(restored, "kg")).toEqual([set, { setNumber: 2, weight: 62.5, unit: "kg", reps: 5 }]);
 });
 
-it("accepts spaces around pasted numbers and keeps the stored form compact", () => {
-  expect(cellForDraft({ unit: "kg", weight: " 62,5 ", reps: " 8 " })).toBe("62.5kgx8");
-  expect(cellForDraft({ unit: "lb", weight: "6 2", reps: "8" })).toBeNull();
+it("formats weight-only history sets for reuse while refusing to repeat incomplete sets", () => {
+  expect(reuseCellForSet({ setNumber: 1, weight: 55 })).toBe("55");
+  expect(reuseCellForSet({ setNumber: 1, weight: 55 }, "kg")).toBe("55lb");
+  expect(reuseCellForSet({ setNumber: 1, weight: 62.5, unit: "kg" }, "lb")).toBe("62.5kg");
+  expect(cellForSet({ setNumber: 1, weight: 55 })).toBeNull();
 });
 
 it("skips unavailable members and uses a group rest time even if only the first lift has one", () => {
@@ -37,9 +38,9 @@ it("skips unavailable members and uses a group rest time even if only the first 
 });
 
 it("copies only measured performance without copying a PR flag or filling in missing reps", () => {
-  expect(cellForDraft(draftForSet(repeatableSet("+140x7")!))).toBe("140x7");
-  expect(cellForDraft(draftForSet(repeatableSet("BWx8")!))).toBe("BWx8");
-  expect(cellForDraft(draftForSet({ setNumber: 1, weight: 55 }))).toBeNull();
+  expect(cellForSet(repeatableSet("+140x7")!)).toBe("140x7");
+  expect(cellForSet(repeatableSet("BWx8")!)).toBe("BWx8");
+  expect(cellForSet({ setNumber: 1, weight: 55 })).toBeNull();
   for (const value of ["", "skip", "pain", "0x0", "100x3!", "1:30", "felt good"]) {
     expect(repeatableSet(value)).toBeNull();
   }
